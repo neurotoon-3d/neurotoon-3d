@@ -125,6 +125,7 @@
   function saveState() {
     const key = getStateStorageKey();
     try {
+      state._savedAt = Date.now();
       const str = JSON.stringify(state);
       stateMem[key] = str;
       localStorage.setItem(key, str);
@@ -2385,12 +2386,33 @@
           <div class="mini-kpi"><div class="mini-kpi-val">${state.streak || 1}</div><div class="mini-kpi-lbl">Chuỗi ngày</div></div>
         </div>
         <div style="display:grid;gap:9px;">
+          <button id="prof-cloud-sync-btn" class="btn btn-mint" type="button">☁️ Đồng bộ tài khoản &amp; tiến trình ngay</button>
+          <button id="prof-copy-backup-btn" class="btn btn-sky" type="button">💾 Sao chép mã khôi phục toàn bộ tiến trình</button>
           <button id="prof-share-qr-btn" class="btn btn-sun" type="button">📲 Chia sẻ QR thành tích &amp; link học</button>
           <button id="prof-switch-btn" class="btn btn-soft" type="button">🔄 Đổi hoặc thêm tài khoản khác</button>
           <button id="prof-logout-btn" class="btn btn-berry" type="button">🚪 Đăng xuất về chế độ Khách</button>
         </div>`;
 
       document.getElementById('auth-close-btn')?.addEventListener('click', () => closeAuthModal(false));
+      document.getElementById('prof-cloud-sync-btn')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang đồng bộ lên đám mây...'; }
+        await pushMyScoreToGlobal(false);
+        if (btn) { btn.disabled = false; btn.textContent = '☁️ Đồng bộ tài khoản & tiến trình ngay'; }
+      });
+      document.getElementById('prof-copy-backup-btn')?.addEventListener('click', () => {
+        const code = encodeBackupCode(user, state);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(code).then(() => {
+            playSfx('correct');
+            showToast('💾 Đã sao chép mã khôi phục (NT3D1...)! Hãy lưu lại để dùng trên mọi máy.');
+          }).catch(() => {
+            window.prompt('Sao chép mã khôi phục tài khoản của bạn:', code);
+          });
+        } else {
+          window.prompt('Sao chép mã khôi phục tài khoản của bạn:', code);
+        }
+      });
       document.getElementById('prof-share-qr-btn')?.addEventListener('click', () => {
         closeAuthModal(false);
         openQrModal('invite');
@@ -2408,6 +2430,7 @@
     }
 
     const savedList = Object.values(auth.users || {});
+    const cloudPickList = (globalPlayers || []).filter((rp) => rp && rp.username && !auth.users[rp.username]);
     const isReg = authUi.tab === 'register';
 
     body.innerHTML = `
@@ -2419,7 +2442,7 @@
       <div class="auth-hero-strip">
         <div style="flex-shrink:0;">${sparkySvg('happy', 52)}</div>
         <div style="font-size:0.82rem;font-weight:800;line-height:1.38;">
-          Đăng nhập để lưu <strong>XP, thẻ SRS &amp; Bệnh viện câu sai</strong> riêng cho bạn (hoặc học chung máy nhiều bạn)!
+          Đăng nhập để đồng bộ tài khoản, <strong>XP &amp; toàn bộ tiến trình 489 câu</strong> trên mọi máy (điện thoại &amp; máy tính)!
         </div>
       </div>
 
@@ -2456,6 +2479,24 @@
               `).join('')}
             </div>
           </div>` : ''}
+        ${cloudPickList.length > 0 ? `
+          <div style="margin-top:12px;">
+            <div style="font-size:0.76rem;font-weight:900;color:var(--muted);">☁️ Tài khoản đang có trên BXH (chạm để đăng nhập / khôi phục):</div>
+            <div class="saved-accounts">
+              ${cloudPickList.map((rp) => `
+                <button class="saved-acc-chip" data-pick-user="${escHtml(rp.username)}" type="button">
+                  ${avatarSvg(rp.avatar, 20)} <span>${escHtml(rp.name)} (@${escHtml(rp.username)} • ${rp.xp} XP)</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>` : ''}
+        <details style="margin-top:11px;border-top:1.5px dashed var(--line);padding-top:9px;">
+          <summary style="cursor:pointer;font-size:0.8rem;font-weight:900;color:var(--muted);">💾 Hoặc khôi phục bằng Mã sao lưu (NT3D1...) ▾</summary>
+          <form id="auth-restore-code-form" style="display:flex;gap:7px;margin-top:8px;flex-wrap:wrap;">
+            <input id="restore-code-input" class="field-input" style="flex:1;min-width:170px;" placeholder="Dán mã NT3D1..." required />
+            <button class="btn btn-mint btn-sm" type="submit">🔄 Khôi phục</button>
+          </form>
+        </details>
       ` : `
         <form id="auth-reg-form">
           <div class="field-group">
@@ -2543,26 +2584,121 @@
       });
     });
 
-    document.getElementById('auth-login-form')?.addEventListener('submit', (e) => {
+    document.getElementById('auth-restore-code-form')?.addEventListener('submit', (e) => {
       e.preventDefault();
-      const uRaw = (document.getElementById('login-user')?.value || '').trim().toLowerCase();
-      const pRaw = document.getElementById('login-pass')?.value || '';
-      const found = auth.users[uRaw];
-      if (!found || found.passHash !== hashPass(uRaw, pRaw)) {
-        authUi.err = 'Sai tên đăng nhập hoặc mật khẩu! Nếu chưa có tài khoản hãy bấm "Tạo tài khoản".';
+      const raw = document.getElementById('restore-code-input')?.value || '';
+      const vault = decodeBackupCode(raw);
+      if (!vault) {
+        authUi.err = 'Mã sao lưu chưa đúng định dạng (cần bắt đầu bằng NT3D1...).';
         playSfx('wrong');
         renderAuthModal();
         return;
       }
-      auth.guestDismissed = true;
-      switchAccountProgress(uRaw);
+      applyRestoredAccount(vault);
       closeAuthModal(false);
-      playSfx('correct');
-      showToast(`Chào mừng ${found.name} quay trở lại! ⚡`);
-      if (typeof pushMyScoreToGlobal === 'function') pushMyScoreToGlobal(true);
+      playSfx('victory');
+      launchConfetti();
+      showToast(`💾 Đã khôi phục toàn bộ tài khoản ${vault.n} (${state.xp} XP)!`);
     });
 
-    document.getElementById('auth-reg-form')?.addEventListener('submit', (e) => {
+    document.getElementById('auth-login-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const uRaw = (document.getElementById('login-user')?.value || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
+      const pRaw = document.getElementById('login-pass')?.value || '';
+      if (!uRaw) return;
+      const pHash = hashPass(uRaw, pRaw);
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = '⏳ Đang kiểm tra đám mây...'; }
+
+      const found = auth.users[uRaw];
+      if (found) {
+        if (found.passHash !== pHash) {
+          authUi.err = `Sai mật khẩu cho tài khoản "@${uRaw}"! Hãy kiểm tra lại mật khẩu.`;
+          playSfx('wrong');
+          renderAuthModal();
+          return;
+        }
+        auth.guestDismissed = true;
+        switchAccountProgress(uRaw);
+        closeAuthModal(false);
+        playSfx('correct');
+        showToast(`Chào mừng ${found.name} quay trở lại! ⚡`);
+        fetchUserVault(uRaw).then((vault) => {
+          if (vault && vault.ph === found.passHash) {
+            const merged = mergeProgressState(state, vault);
+            if ((merged.xp || 0) > (state.xp || 0) || countSeenInQMap(merged.qMap) > countSeenInQMap(state.qMap)) {
+              state = merged;
+              saveState();
+              applyTheme();
+              updateTopHud();
+              renderCurrentView();
+            }
+          }
+          pushMyScoreToGlobal(true);
+        });
+        return;
+      }
+
+      const vault = await fetchUserVault(uRaw);
+      if (vault) {
+        if (vault.ph !== pHash) {
+          authUi.err = `Sai mật khẩu cho tài khoản "@${uRaw}" trên đám mây!`;
+          playSfx('wrong');
+          renderAuthModal();
+          return;
+        }
+        applyRestoredAccount(vault);
+        closeAuthModal(false);
+        playSfx('victory');
+        launchConfetti();
+        showToast(`☁️ Đã đăng nhập & khôi phục tiến trình của ${vault.n} (${state.xp} XP) từ đám mây!`);
+        return;
+      }
+
+      if (!globalPlayers || !globalPlayers.length) {
+        await fetchGlobalLeaderboard(true);
+      }
+      const rp = (globalPlayers || []).find((p) => p.username === uRaw);
+      if (rp) {
+        if (pRaw.length < 4) {
+          authUi.err = `Nhập mật khẩu tối thiểu 4 ký tự để khôi phục & bảo vệ tài khoản "@${uRaw}" từ BXH!`;
+          playSfx('wrong');
+          renderAuthModal();
+          return;
+        }
+        const legacyVault = {
+          v: 1,
+          t: 'vault',
+          u: uRaw,
+          n: rp.name,
+          a: rp.avatar,
+          g: 'Thủ khoa ≥ 9.5',
+          ph: pHash,
+          xp: rp.xp || 0,
+          st: rp.streak || 1,
+          ld: todayKey(),
+          td: todayKey(),
+          tc: rp.todayCount || 0,
+          be: rp.bestExam || null,
+          th: 0,
+          sd: 1,
+          ts: Date.now(),
+          q: '',
+        };
+        applyRestoredAccount(legacyVault, pHash);
+        closeAuthModal(false);
+        playSfx('victory');
+        launchConfetti();
+        showToast(`✨ Đã khôi phục tài khoản ${rp.name} (@${uRaw}) với ${state.xp} XP từ BXH chung!`);
+        return;
+      }
+
+      authUi.err = `Không tìm thấy tài khoản "@${uRaw}" trên máy hay đám mây. Hãy bấm "✨ Tạo tài khoản" để đăng ký mới!`;
+      playSfx('wrong');
+      renderAuthModal();
+    });
+
+    document.getElementById('auth-reg-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const name = (document.getElementById('reg-name')?.value || '').trim();
       const uRaw = (document.getElementById('reg-user')?.value || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
@@ -2585,8 +2721,26 @@
         renderAuthModal();
         return;
       }
+
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = '⏳ Đang kiểm tra tên tài khoản...'; }
+
+      const existingVault = await fetchUserVault(uRaw);
+      if (existingVault) {
+        authUi.err = `Tên đăng nhập "@${uRaw}" đã có trên đám mây! Hãy chuyển sang tab "🔑 Đăng nhập" để khôi phục tài khoản & tiến trình.`;
+        playSfx('wrong');
+        renderAuthModal();
+        return;
+      }
+
+      if (!globalPlayers || !globalPlayers.length) {
+        await fetchGlobalLeaderboard(true);
+      }
+      const legacyRp = (globalPlayers || []).find((p) => p.username === uRaw);
+
       // Migrate Guest progress if Guest has studied already
       const guestXp = !auth.currentUser ? (state.xp || 0) : 0;
+      const guestSeen = !auth.currentUser ? countSeenInQMap(state.qMap) : 0;
       auth.users[uRaw] = {
         username: uRaw,
         name,
@@ -2596,7 +2750,7 @@
         createdAt: Date.now(),
       };
       auth.guestDismissed = true;
-      if (guestXp > 0) {
+      if (guestXp > 0 || guestSeen > 0) {
         const cloned = JSON.parse(JSON.stringify(state));
         auth.currentUser = uRaw;
         saveAuth();
@@ -2608,11 +2762,24 @@
       } else {
         switchAccountProgress(uRaw);
       }
+
+      if (legacyRp) {
+        state.xp = Math.max(state.xp || 0, Number(legacyRp.xp) || 0);
+        state.todayCount = Math.max(state.todayCount || 0, Number(legacyRp.todayCount) || 0);
+        state.streak = Math.max(state.streak || 1, Number(legacyRp.streak) || 1);
+        if (legacyRp.bestExam) {
+          state.bestExam = state.bestExam == null ? Number(legacyRp.bestExam) : Math.max(Number(state.bestExam), Number(legacyRp.bestExam));
+        }
+        saveState();
+        updateTopHud();
+        renderCurrentView();
+      }
+
       closeAuthModal(false);
       playSfx('victory');
       launchConfetti();
       showToast(`Tạo tài khoản ${name} thành công! 🎉`);
-      if (typeof pushMyScoreToGlobal === 'function') pushMyScoreToGlobal(true);
+      pushMyScoreToGlobal(true);
     });
   }
 
@@ -3066,6 +3233,257 @@
     return new TextDecoder().decode(bytes);
   }
 
+  function bytesToBase64Url(bytes) {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function base64UrlToBytes(b64u) {
+    let b64 = String(b64u || '').replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4) b64 += '=';
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+
+  function getUserVaultUrl(username) {
+    const u = String(username || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
+    return `https://ntfy.sh/nt3d-vault-${hashPass('NT3D_VAULT_V1', u)}`;
+  }
+
+  function packQMap(qMap, refNow = Date.now()) {
+    const total = DATA.total || 489;
+    const bytes = new Uint8Array(total);
+    let lastNonZero = -1;
+    for (let i = 0; i < total; i++) {
+      const qs = qMap && qMap[i + 1];
+      if (!qs || (!qs.seen && !qs.box && !qs.hospital && !qs.star)) continue;
+      const box = Math.max(0, Math.min(4, Number(qs.box) || 0));
+      const hosp = Math.max(0, Math.min(2, Number(qs.hospital) || 0));
+      const star = qs.star ? 1 : 0;
+      const remHrs = (qs.due && qs.due > refNow) ? (qs.due - refNow) / 3600000 : 0;
+      const dueB = remHrs > 36 ? 3 : remHrs > 6 ? 2 : remHrs > 0 ? 1 : 0;
+      const val = (box & 7) | ((hosp & 3) << 3) | ((star & 1) << 5) | ((dueB & 3) << 6);
+      if (val) {
+        bytes[i] = val;
+        lastNonZero = i;
+      }
+    }
+    if (lastNonZero < 0) return '';
+    return bytesToBase64Url(bytes.subarray(0, lastNonZero + 1));
+  }
+
+  function unpackQMap(b64u, savedTs = Date.now()) {
+    const qMap = {};
+    if (!b64u) return qMap;
+    try {
+      const bytes = base64UrlToBytes(b64u);
+      const baseTs = Number(savedTs) || Date.now();
+      const maxLen = Math.min(bytes.length, DATA.total || 489);
+      for (let i = 0; i < maxLen; i++) {
+        const b = bytes[i];
+        if (!b) continue;
+        const box = Math.min(4, b & 7);
+        const hosp = Math.min(2, (b >> 3) & 3);
+        const star = Boolean((b >> 5) & 1);
+        const dueB = (b >> 6) & 3;
+        const hrs = dueB === 3 ? 72 : dueB === 2 ? 16 : dueB === 1 ? 2 : 0;
+        const due = dueB > 0 ? (baseTs + hrs * 3600 * 1000) : 0;
+        qMap[i + 1] = {
+          box,
+          seen: (box > 0 || hosp > 0) ? Math.max(1, box) : 0,
+          ok: box > 0 ? Math.max(1, box) : 0,
+          bad: hosp > 0 ? 1 : 0,
+          due,
+          hospital: hosp,
+          star,
+        };
+      }
+    } catch (_) {}
+    return qMap;
+  }
+
+  function countSeenInQMap(qMap) {
+    let n = 0;
+    if (!qMap || typeof qMap !== 'object') return 0;
+    Object.values(qMap).forEach((qs) => { if (qs && qs.seen > 0) n += 1; });
+    return n;
+  }
+
+  function packUserVault(userObj, stObj) {
+    const now = Date.now();
+    return {
+      v: 1,
+      t: 'vault',
+      u: userObj.username,
+      n: String(userObj.name || '').slice(0, 32),
+      a: AVATARS.some((av) => av.id === userObj.avatar) ? userObj.avatar : 'sparky',
+      g: String(userObj.goal || 'Thủ khoa ≥ 9.5').slice(0, 32),
+      ph: userObj.passHash,
+      xp: Math.max(0, Number(stObj.xp) || 0),
+      st: Math.max(1, Number(stObj.streak) || 1),
+      ld: stObj.lastDate || todayKey(),
+      td: stObj.todayDate || todayKey(),
+      tc: Math.max(0, Number(stObj.todayCount) || 0),
+      be: stObj.bestExam == null ? null : Number(stObj.bestExam),
+      th: stObj.theme === 'dark' ? 1 : 0,
+      sd: stObj.sound === false ? 0 : 1,
+      ts: now,
+      q: packQMap(stObj.qMap || {}, now),
+    };
+  }
+
+  function encodeBackupCode(userObj, stObj) {
+    return 'NT3D1.' + toBase64Url(JSON.stringify(packUserVault(userObj, stObj)));
+  }
+
+  function decodeBackupCode(raw) {
+    const txt = String(raw || '').trim();
+    if (!txt.startsWith('NT3D1.')) return null;
+    try {
+      const obj = JSON.parse(fromBase64Url(txt.slice(6)));
+      if (!obj || obj.t !== 'vault' || !obj.u || !obj.n || !obj.ph) return null;
+      return obj;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function mergeProgressState(localSt, cloudVault) {
+    const base = Object.assign(makeBlankState(), localSt || {});
+    base.qMap = Object.assign({}, base.qMap || {});
+    if (!cloudVault || typeof cloudVault !== 'object') return base;
+
+    const today = todayKey();
+    const cloudQ = unpackQMap(cloudVault.q || '', cloudVault.ts || Date.now());
+    const cloudNewer = (Number(cloudVault.ts) || 0) >= (Number(base._savedAt) || 0);
+
+    base.xp = Math.max(Number(base.xp) || 0, Number(cloudVault.xp) || 0);
+    base.streak = Math.max(Number(base.streak) || 1, Number(cloudVault.st) || 1);
+    if (cloudVault.be != null) {
+      base.bestExam = base.bestExam == null ? Number(cloudVault.be) : Math.max(Number(base.bestExam), Number(cloudVault.be));
+    }
+    const localToday = base.todayDate === today ? (Number(base.todayCount) || 0) : 0;
+    const cloudToday = cloudVault.td === today ? (Number(cloudVault.tc) || 0) : 0;
+    base.todayDate = today;
+    base.todayCount = Math.max(localToday, cloudToday);
+    if (cloudVault.ld && (!base.lastDate || String(cloudVault.ld) > String(base.lastDate))) {
+      base.lastDate = String(cloudVault.ld);
+    }
+    if (cloudNewer && (cloudVault.th === 0 || cloudVault.th === 1)) {
+      base.theme = cloudVault.th === 1 ? 'dark' : 'light';
+    }
+    if (cloudNewer && (cloudVault.sd === 0 || cloudVault.sd === 1)) {
+      base.sound = cloudVault.sd !== 0;
+    }
+
+    const allKeys = new Set([...Object.keys(base.qMap), ...Object.keys(cloudQ)]);
+    allKeys.forEach((k) => {
+      const lq = base.qMap[k];
+      const cq = cloudQ[k];
+      if (!cq) return;
+      if (!lq) {
+        base.qMap[k] = cq;
+        return;
+      }
+      base.qMap[k] = {
+        box: Math.max(Number(lq.box) || 0, Number(cq.box) || 0),
+        seen: Math.max(Number(lq.seen) || 0, Number(cq.seen) || 0),
+        ok: Math.max(Number(lq.ok) || 0, Number(cq.ok) || 0),
+        bad: Math.max(Number(lq.bad) || 0, Number(cq.bad) || 0),
+        due: Math.max(Number(lq.due) || 0, Number(cq.due) || 0),
+        hospital: cloudNewer ? cq.hospital : (Number(lq.hospital) || 0),
+        star: Boolean(lq.star || cq.star),
+      };
+    });
+    base._savedAt = Date.now();
+    return base;
+  }
+
+  async function fetchUserVault(username) {
+    const u = String(username || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
+    if (u.length < 3) return null;
+    try {
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), 5000);
+      const res = await fetch(`${getUserVaultUrl(u)}/json?poll=1&since=all&_=${Date.now()}`, { signal: ctrl.signal });
+      clearTimeout(tid);
+      if (!res.ok) return null;
+      const ndText = await res.text();
+      let best = null;
+      ndText.split('\n').forEach((line) => {
+        if (!line.trim()) return;
+        try {
+          const ev = JSON.parse(line);
+          if (ev.event !== 'message' || !ev.message) return;
+          const msg = JSON.parse(ev.message);
+          if (!msg || msg.t !== 'vault' || String(msg.u || '').toLowerCase() !== u) return;
+          const msgTs = Number(msg.ts) || (Number(ev.time) ? Number(ev.time) * 1000 : 0);
+          msg.ts = msgTs;
+          if (!best) { best = msg; return; }
+          if (msgTs > (best.ts || 0) || (Math.abs(msgTs - (best.ts || 0)) < 60000 && (Number(msg.xp) || 0) > (Number(best.xp) || 0))) {
+            best = msg;
+          }
+        } catch (_) {}
+      });
+      return best;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function pushUserVault(userObj = getActiveUserObj(), stObj = state) {
+    if (!userObj || !userObj.username) return false;
+    try {
+      const res = await fetch(getUserVaultUrl(userObj.username), {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify(packUserVault(userObj, stObj)),
+      });
+      return res.ok;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function applyRestoredAccount(vaultObj, customPassHash = null) {
+    if (!vaultObj || !vaultObj.u) return null;
+    const u = String(vaultObj.u).trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
+    if (!u) return null;
+    const existing = auth.users[u];
+    auth.users[u] = {
+      username: u,
+      name: String(vaultObj.n || existing?.name || u).slice(0, 32),
+      passHash: customPassHash || vaultObj.ph || existing?.passHash || hashPass(u, 'neuro123'),
+      avatar: AVATARS.some((av) => av.id === vaultObj.a) ? vaultObj.a : (existing?.avatar || 'sparky'),
+      goal: String(vaultObj.g || existing?.goal || 'Thủ khoa ≥ 9.5').slice(0, 32),
+      createdAt: existing?.createdAt || Number(vaultObj.ts) || Date.now(),
+    };
+    const merged = mergeProgressState(loadState(u), vaultObj);
+    const key = getStateStorageKey(u);
+    try {
+      const str = JSON.stringify(merged);
+      stateMem[key] = str;
+      localStorage.setItem(key, str);
+    } catch (_) {}
+
+    auth.currentUser = u;
+    auth.guestDismissed = true;
+    saveAuth();
+    state = merged;
+    saveState();
+    ui.practice.session = null;
+    ui.exam.phase = 'setup';
+    applyTheme();
+    updateTopHud();
+    updateAuthHud();
+    renderCurrentView();
+    pushMyScoreToGlobal(true);
+    return auth.users[u];
+  }
+
   function getMyPlayerProfile() {
     const u = getActiveUserObj();
     const m = getMetrics();
@@ -3389,11 +3807,14 @@
 
     try {
       ui.leaderboard.syncing = true;
-      const res = await fetch(GLOBAL_NTFY_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain' },
-        body: JSON.stringify(compact),
-      });
+      const [res] = await Promise.all([
+        fetch(GLOBAL_NTFY_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain' },
+          body: JSON.stringify(compact),
+        }),
+        pushUserVault(u, state).catch(() => false),
+      ]);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
       const mergedMap = {};
@@ -4203,9 +4624,29 @@
     });
 
     renderCurrentView();
-    fetchGlobalLeaderboard(true).then((list) => {
+    fetchGlobalLeaderboard(true).then(async (list) => {
       const u = getActiveUserObj();
       if (!u) return;
+      const beforeXp = state.xp || 0;
+      const beforeSeen = countSeenInQMap(state.qMap);
+      const vault = await fetchUserVault(u.username);
+      if (vault && vault.ph === u.passHash) {
+        const merged = mergeProgressState(state, vault);
+        const afterXp = merged.xp || 0;
+        const afterSeen = countSeenInQMap(merged.qMap);
+        if (afterXp > beforeXp || afterSeen > beforeSeen) {
+          state = merged;
+          saveState();
+          applyTheme();
+          updateTopHud();
+          renderCurrentView();
+        }
+        if (beforeXp > (Number(vault.xp) || 0) || beforeSeen > countSeenInQMap(unpackQMap(vault.q || '', vault.ts))) {
+          pushUserVault(u, state).catch(() => {});
+        }
+      } else if (!vault) {
+        pushUserVault(u, state).catch(() => {});
+      }
       const remote = (list || []).find((p) => p.username === u.username);
       if (!remote || (state.xp || 0) > (remote.xp || 0)) {
         pushMyScoreToGlobal(true);
