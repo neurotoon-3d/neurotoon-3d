@@ -1,4 +1,4 @@
-const CACHE_NAME = 'neurotoon-3d-v4';
+const CACHE_NAME = 'neurotoon-3d-v5';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -15,9 +15,16 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    caches.keys().then((keys) => {
+      const hadOld = keys.some((k) => k !== CACHE_NAME);
+      return Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+        .then(() => self.clients.claim())
+        .then(() => {
+          if (!hadOld) return;
+          return self.clients.matchAll({ type: 'window', includeUncontrolled: false })
+            .then((clients) => Promise.all(clients.map((c) => (typeof c.navigate === 'function' ? c.navigate(c.url).catch(() => {}) : Promise.resolve()))));
+        });
+    })
   );
 });
 

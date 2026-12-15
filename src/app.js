@@ -3004,7 +3004,6 @@
     const blank = {
       dbUrl: preset.dbUrl || '',
       room: preset.room || 'thankinh-3ngay',
-      showBots: false,
       players: [],
       lastSync: 0,
     };
@@ -3012,10 +3011,11 @@
       const raw = localStorage.getItem(CLOUD_KEY) || cloudMem;
       if (!raw) return blank;
       const parsed = JSON.parse(raw);
-      return Object.assign(blank, parsed, {
-        showBots: parsed.showBots === true,
+      const merged = Object.assign(blank, parsed, {
         players: Array.isArray(parsed.players) ? parsed.players : [],
       });
+      delete merged.showBots;
+      return merged;
     } catch (_) {
       return blank;
     }
@@ -3522,13 +3522,6 @@
     }
   }
 
-  const BENCHMARK_BOTS = [
-    { id: 'bot_d1', name: 'Bé Nơ-ron (Mốc Ngày 1)', username: 'moc_ngay1', avatar: 'sparky', xp: 180, mastered: 45, todayCount: 25, streak: 1, bestExam: 6.5, source: 'bot', updatedAt: 0 },
-    { id: 'bot_d2', name: 'Cáo Luria (Mốc Ngày 2)', username: 'moc_ngay2', avatar: 'fox', xp: 380, mastered: 130, todayCount: 40, streak: 2, bestExam: 7.5, source: 'bot', updatedAt: 0 },
-    { id: 'bot_d3', name: 'Cú Đêm REM (Mốc Ngày 3)', username: 'moc_ngay3', avatar: 'owl', xp: 580, mastered: 240, todayCount: 55, streak: 3, bestExam: 8.5, source: 'bot', updatedAt: 0 },
-    { id: 'bot_pro', name: 'Thủ Khoa Synapse', username: 'thu_khoa', avatar: 'cat', xp: 850, mastered: 360, todayCount: 70, streak: 3, bestExam: 9.5, source: 'bot', updatedAt: 0 },
-  ];
-
   function buildLeaderboardEntries() {
     const me = getMyPlayerProfile();
     const map = new Map();
@@ -3585,11 +3578,6 @@
       }
     });
 
-    // Optional 3-day benchmark pace-makers
-    if (cloudCfg.showBots) {
-      BENCHMARK_BOTS.forEach((b) => map.set(b.id, Object.assign({}, b, { isMe: false })));
-    }
-
     const sortBy = ui.leaderboard.sortBy;
     const entries = Array.from(map.values());
     entries.sort((a, b) => {
@@ -3630,7 +3618,7 @@
       if (src === 'online') return '<span class="pill-tag" style="background:var(--mint);color:#FFF;font-size:0.68rem;">🌐 Trực tuyến</span>';
       if (src === 'rival') return '<span class="pill-tag" style="background:var(--sky);color:#1E1B2E;font-size:0.68rem;">⚔️ Thách đấu</span>';
       if (src === 'local') return '<span class="pill-tag" style="font-size:0.68rem;">💻 Trên máy</span>';
-      return '<span class="pill-tag" style="background:var(--violet-soft);font-size:0.68rem;">🤖 Mốc 3 ngày</span>';
+      return '<span class="pill-tag" style="background:var(--mint);color:#FFF;font-size:0.68rem;">🌐 Trực tuyến</span>';
     };
 
     return filtered.map((e) => {
@@ -3715,10 +3703,10 @@
       <div class="lb-live-bar">
         <span class="lb-live-pill">
           <span class="lb-online-dot"></span>
-          ${isPrivateCloud ? `Phòng riêng: ${escHtml(cloudCfg.room)}` : 'BXH Trực Tuyến Toàn Web'}
+          ${isPrivateCloud ? `Phòng riêng: ${escHtml(cloudCfg.room)}` : 'BXH Người Học Thật (Trực Tuyến)'}
           • ${entries.length} người
         </span>
-        <span>${ui.leaderboard.lastSyncTime ? `Cập nhật lúc ${escHtml(ui.leaderboard.lastSyncTime)} (tự làm mới 15s)` : 'Đang đồng bộ danh sách...'}</span>
+        <span>${ui.leaderboard.lastSyncTime ? `Cập nhật lúc ${escHtml(ui.leaderboard.lastSyncTime)} (tự làm mới 10s)` : 'Đang đồng bộ danh sách...'}</span>
       </div>
 
       ${!hasAccount ? `
@@ -3751,9 +3739,6 @@
           <button class="chip-toggle lb-sort-btn ${sortBy === 'today' ? 'active' : ''}" data-sort="today" type="button">🔥 Chăm chỉ hôm nay</button>
           <button class="chip-toggle lb-sort-btn ${sortBy === 'exam' ? 'active' : ''}" data-sort="exam" type="button">🎯 Điểm Thi thử</button>
         </div>
-        <button id="lb-bots-toggle" class="btn btn-sm btn-soft" type="button">
-          ${cloudCfg.showBots ? '🤖 Ẩn Bot Mốc 3 Ngày' : '🤖 So với Mốc 3 Ngày'}
-        </button>
       </div>
 
       <div class="lb-search-row">
@@ -3805,8 +3790,9 @@
   }
 
   function bindLeaderboardEvents() {
-    document.getElementById('lb-refresh-btn')?.addEventListener('click', () => {
-      fetchGlobalLeaderboard(false);
+    document.getElementById('lb-refresh-btn')?.addEventListener('click', async () => {
+      if (getActiveUserObj()) await pushMyScoreToGlobal(true);
+      await fetchGlobalLeaderboard(false);
     });
     document.getElementById('lb-grind-btn')?.addEventListener('click', () => switchView('practice'));
     document.getElementById('lb-quick-login-btn')?.addEventListener('click', () => openAuthModal('login'));
@@ -3849,12 +3835,6 @@
         playSfx('pop');
         renderCurrentView();
       });
-    });
-    document.getElementById('lb-bots-toggle')?.addEventListener('click', () => {
-      cloudCfg.showBots = !cloudCfg.showBots;
-      saveCloudCfg(cloudCfg);
-      playSfx('pop');
-      renderCurrentView();
     });
     document.getElementById('lb-share-rival-qr')?.addEventListener('click', () => openQrModal('invite'));
     document.getElementById('lb-clear-rivals')?.addEventListener('click', () => {
@@ -3901,13 +3881,16 @@
       fetchGlobalLeaderboard(false);
     });
 
-    // Fetch immediately if stale (>8s) and auto-refresh every 15s while on Leaderboard tab
-    if (Date.now() - (ui.leaderboard.lastFetchMs || 0) > 8000) {
+    // Push immediately on tab visit if active user hasn't pushed yet, refresh if stale (>3s), and poll every 10s
+    if (getActiveUserObj() && !lastPushMs) {
+      pushMyScoreToGlobal(true);
+    }
+    if (!ui.leaderboard.syncing && Date.now() - (ui.leaderboard.lastFetchMs || 0) > 3000) {
       fetchGlobalLeaderboard(true);
     }
     const pollId = setInterval(() => {
-      if (currentView === 'leaderboard') fetchGlobalLeaderboard(true);
-    }, 15000);
+      if (currentView === 'leaderboard' && !ui.leaderboard.syncing) fetchGlobalLeaderboard(true);
+    }, 10000);
     activeCleanup = () => clearInterval(pollId);
   }
 
