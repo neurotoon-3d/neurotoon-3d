@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light" data-build="pending">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>NeuroToon 3D — Ôn Thi Khoa Học Thần Kinh Trong 3 Ngày (489 Câu)</title>
+  <meta name="description" content="Web app ôn thi Khoa học Thần kinh – Hành vi siêu tốc trong 3 ngày theo Active Recall, Spaced Repetition, Dual Coding và 5 chế độ game chống nhàm chán." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23FFD147' stroke='%231E1B2E' stroke-width='5'/%3E%3Ccircle cx='24' cy='28' r='4' fill='%231E1B2E'/%3E%3Ccircle cx='40' cy='28' r='4' fill='%231E1B2E'/%3E%3Cpath d='M22 40 Q32 48 42 40' fill='none' stroke='%231E1B2E' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E" />
+<!--__PWA_HEAD__-->
+  <style>
+/*__INLINE_CSS__*/
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <button id="brand-home-btn" class="brand" type="button" aria-label="Về Lộ trình 3 Ngày">
+          <div class="brand-badge" id="brand-sparky-slot" aria-hidden="true"></div>
+          <div>
+            <div class="brand-title">NeuroToon 3D</div>
+            <div class="brand-sub">489 câu • 3 ngày bứt phá</div>
+          </div>
+        </button>
+
+        <nav class="desktop-tabs" aria-label="Điều hướng chính">
+          <button class="nav-pill active" data-view="roadmap" type="button">🗺️ Lộ trình</button>
+          <button class="nav-pill" data-view="practice" type="button">🎮 Luyện</button>
+          <button class="nav-pill" data-view="labs" type="button">🎨 Sơ đồ</button>
+          <button class="nav-pill" data-view="exam" type="button">⏱️ Thi thử</button>
+          <button class="nav-pill" data-view="leaderboard" type="button">🏆 Xếp hạng</button>
+          <button class="nav-pill" data-view="bank" type="button">📚 Kho 489</button>
+        </nav>
+
+        <div class="topbar-tools">
+          <div class="stat-chip streak" title="Chuỗi ngày ôn tập">🔥 <span id="hud-streak">1</span> ngày</div>
+          <div class="stat-chip xp" title="Điểm kinh nghiệm">⚡ <span id="hud-xp">0</span> XP</div>
+          <button id="pomo-open-btn" class="icon-btn pomo-btn" type="button" title="Đồng hồ Pomodoro 15/3">
+            🍅 <span id="pomo-pill-time">15:00</span>
+          </button>
+          <button id="qr-open-btn" class="icon-btn qr-btn" type="button" aria-label="Chia sẻ mã QR" title="Chia sẻ mã QR">📲</button>
+          <button id="sound-toggle-btn" class="icon-btn" type="button" aria-label="Bật/tắt âm thanh" title="Bật/tắt âm thanh">🔊</button>
+          <button id="theme-toggle-btn" class="icon-btn" type="button" aria-label="Đổi giao diện Sáng/Tối" title="Đổi giao diện Sáng/Tối">🌙</button>
+          <button id="auth-open-btn" class="btn-auth-pill" type="button" aria-label="Đăng nhập hoặc Hồ sơ">
+            <span id="auth-pill-ava" class="auth-pill-ava">👤</span>
+            <span id="auth-pill-name" class="auth-pill-name">Đăng nhập</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Dynamic Content -->
+    <main id="app-main" class="container" aria-live="polite"></main>
+
+    <!-- Mobile Fixed Bottom Navigation -->
+    <nav id="mobile-nav" class="mobile-nav" aria-label="Thanh điều hướng di động">
+      <button class="mobile-tab active" data-view="roadmap" type="button">
+        <span class="m-ico">🗺️</span><span>Lộ trình</span>
+      </button>
+      <button class="mobile-tab" data-view="practice" type="button">
+        <span class="m-ico">🎮</span><span>Luyện</span>
+      </button>
+      <button class="mobile-tab" data-view="labs" type="button">
+        <span class="m-ico">🎨</span><span>Sơ đồ</span>
+      </button>
+      <button class="mobile-tab" data-view="exam" type="button">
+        <span class="m-ico">⏱️</span><span>Thi thử</span>
+      </button>
+      <button class="mobile-tab" data-view="leaderboard" type="button">
+        <span class="m-ico">🏆</span><span>BXH</span>
+      </button>
+      <button class="mobile-tab" data-view="bank" type="button">
+        <span class="m-ico">📚</span><span>Kho 489</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Pomodoro Focus Modal -->
+  <div id="pomo-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pomo-title">
+    <div class="modal-card pop-in">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+        <h2 id="pomo-title" style="font-size:1.15rem;font-weight:900;">🍅 Đồng Hồ Học Sâu Pomodoro</h2>
+        <button id="pomo-close-btn" class="icon-btn" type="button" aria-label="Đóng">✕</button>
+      </div>
+      <p style="font-size:0.86rem;color:var(--muted);margin-top:6px;">
+        Áp dụng kỹ thuật <strong>Chunking + Nghỉ ngắn</strong>: cày tập trung 15 phút (15–20 câu) rồi nghỉ 3 phút để hải mã củng cố ký ức!
+      </p>
+      <div id="pomo-phase-label" class="pill-tag" style="margin-top:12px;">⚡ Chặng Tập Trung</div>
+      <div id="pomo-big-clock" class="pomo-display">15:00</div>
+      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:14px;">
+        <button class="btn btn-sm btn-soft pomo-preset" data-work="15" data-rest="3" type="button">Sprint 15/3</button>
+        <button class="btn btn-sm btn-soft pomo-preset" data-work="25" data-rest="5" type="button">Chuẩn 25/5</button>
+        <button class="btn btn-sm btn-soft pomo-preset" data-work="5" data-rest="1" type="button">Siêu nhanh 5/1</button>
+      </div>
+      <div style="display:flex;gap:10px;">
+        <button id="pomo-start-btn" class="btn btn-mint" style="flex:1;" type="button">▶ Bắt đầu</button>
+        <button id="pomo-reset-btn" class="btn btn-soft" type="button">↺ Đặt lại</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Auth / Profile Modal -->
+  <div id="auth-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+    <div id="auth-modal-body" class="modal-card auth-card pop-in"></div>
+  </div>
+
+  <!-- QR Share Modal -->
+  <div id="qr-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title">
+    <div id="qr-modal-body" class="modal-card qr-card pop-in"></div>
+  </div>
+
+  <div id="toast-wrap" class="toast-wrap"></div>
+  <canvas id="confetti-canvas"></canvas>
+
+  <script id="neuro-data" type="application/json">/*__NEURO_DATA_JSON__*/</script>
+  <script>
+/*__INLINE_JS__*/
+  </script>
+</body>
+</html>

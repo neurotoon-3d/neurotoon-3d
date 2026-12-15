@@ -1,0 +1,25 @@
+{
+  "name": "NeuroToon 3D — Ôn Thi Thần Kinh 3 Ngày",
+  "short_name": "NeuroToon 3D",
+  "description": "Web app ôn thi Khoa học Thần kinh (489 câu) với 5 mini-game, sơ đồ tương tác, lịch SRS 3 ngày và bảng xếp hạng.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FFF9ED",
+  "theme_color": "#FFD147",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
