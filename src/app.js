@@ -2193,6 +2193,7 @@
       })),
       idx: 0,
       secLeft: ex.cfgMins * 60,
+      startMs: Date.now(),
       antiCheat: Boolean(ex.antiCheat),
       violations: 0,
       maxViolations: 3,
@@ -2203,11 +2204,18 @@
       inConfirm: false,
     };
     ex.phase = 'running';
-    if (ex.run.antiCheat && document.documentElement?.requestFullscreen) {
+    const thisRun = ex.run;
+    if (thisRun.antiCheat && document.documentElement?.requestFullscreen) {
       try {
         const p = document.documentElement.requestFullscreen();
         if (p && typeof p.then === 'function') {
-          p.then(() => { if (ex.run) ex.run.enteredFullscreen = true; }).catch(() => {});
+          p.then(() => {
+            setTimeout(() => {
+              if (ui.exam.phase === 'running' && ui.exam.run === thisRun && document.fullscreenElement) {
+                thisRun.enteredFullscreen = true;
+              }
+            }, 1500);
+          }).catch(() => {});
         }
       } catch (_) {}
     }
@@ -2514,6 +2522,7 @@
         const recordViolation = (reason) => {
           if (ex.phase !== 'running' || !run.antiCheat || run.inConfirm) return;
           const nowMs = Date.now();
+          if (nowMs - (run.startMs || 0) < 1500) return;
           if (nowMs - (run.lastViolationMs || 0) < 1500) return;
           run.lastViolationMs = nowMs;
           run.violations = (run.violations || 0) + 1;
@@ -2594,7 +2603,13 @@
       document.getElementById('exam-fs-btn')?.addEventListener('click', () => {
         if (document.documentElement?.requestFullscreen) {
           document.documentElement.requestFullscreen()
-            .then(() => { run.enteredFullscreen = true; })
+            .then(() => {
+              setTimeout(() => {
+                if (ui.exam.phase === 'running' && ui.exam.run === run && document.fullscreenElement) {
+                  run.enteredFullscreen = true;
+                }
+              }, 1500);
+            })
             .catch(() => { showToast('Trình duyệt hiện tại không cho phép bật toàn màn hình.'); });
         }
       });
