@@ -20,7 +20,7 @@
           <div class="brand-badge" id="brand-sparky-slot" aria-hidden="true"></div>
           <div>
             <div class="brand-title">NeuroToon 3D</div>
-            <div class="brand-sub">489 câu • 3 ngày bứt phá</div>
+            <div class="brand-sub">v1.0.1 • 489 câu • 3 ngày</div>
           </div>
         </button>
 
@@ -39,6 +39,7 @@
           <button id="pomo-open-btn" class="icon-btn pomo-btn" type="button" title="Đồng hồ Pomodoro 15/3">
             🍅 <span id="pomo-pill-time">15:00</span>
           </button>
+          <button id="guide-open-btn" class="icon-btn guide-btn" type="button" aria-label="Hướng dẫn sử dụng" title="Hướng dẫn người mới">❓</button>
           <button id="qr-open-btn" class="icon-btn qr-btn" type="button" aria-label="Chia sẻ mã QR" title="Chia sẻ mã QR">📲</button>
           <button id="sound-toggle-btn" class="icon-btn" type="button" aria-label="Bật/tắt âm thanh" title="Bật/tắt âm thanh">🔊</button>
           <button id="theme-toggle-btn" class="icon-btn" type="button" aria-label="Đổi giao diện Sáng/Tối" title="Đổi giao diện Sáng/Tối">🌙</button>
@@ -108,6 +109,16 @@
   <!-- QR Share Modal -->
   <div id="qr-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title">
     <div id="qr-modal-body" class="modal-card qr-card pop-in"></div>
+  </div>
+
+  <!-- Beginner Guide Walkthrough Modal -->
+  <div id="guide-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
+    <div id="guide-modal-body" class="modal-card guide-card pop-in"></div>
+  </div>
+
+  <!-- Anti-Cheat Exam Warning Modal -->
+  <div id="anticheat-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ac-modal-title">
+    <div id="anticheat-modal-body" class="modal-card ac-card pop-in"></div>
   </div>
 
   <div id="toast-wrap" class="toast-wrap"></div>

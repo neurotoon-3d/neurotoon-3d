@@ -1,4 +1,4 @@
-const CACHE_NAME = 'neurotoon-3d-v6';
+const CACHE_NAME = 'neurotoon-3d-v7';
 const CORE_ASSETS = [
   './',
   './index.html',

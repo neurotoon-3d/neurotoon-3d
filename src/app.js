@@ -5,8 +5,11 @@
   const Q_BY_ID = new Map(DATA.questions.map((q) => [q.id, q]));
   const SEC_BY_ID = new Map(DATA.sections.map((s) => [s.id, s]));
 
+  const APP_VERSION = '1.0.1';
   const STORAGE_BASE = 'neurotoon_3d_state_v1';
   const AUTH_KEY = 'neurotoon_auth_v1';
+  const RELEASE_DISMISS_KEY = 'neurotoon_rel_dismiss_v101';
+  const STARTER_DISMISS_KEY = 'neurotoon_starter_dismiss_v101';
   const DOC_SHARE_URL = 'https://docs.google.com/document/d/1MSAZvyD7OTt1TfBflcGl0dBXeciBslT2BVNu2uvI7QQ/edit?tab=t.0';
   const APP_DEFAULT_URL = 'https://thepixelguys.github.io/neurotoon-3d/';
   const PUBLIC_URL_KEY = 'neurotoon_public_url_v1';
@@ -96,6 +99,10 @@
       todayDate: today,
       todayCount: 0,
       bestExam: null,
+      cleanExams: 0,
+      bestCleanExam: null,
+      dailyGoalHits: 0,
+      medals: [],
       qMap: {},
     };
   }
@@ -110,6 +117,9 @@
       const parsed = JSON.parse(raw);
       const merged = Object.assign(blank, parsed);
       merged.qMap = parsed.qMap || {};
+      merged.medals = Array.isArray(parsed.medals) ? parsed.medals : [];
+      merged.cleanExams = Number(merged.cleanExams) || 0;
+      merged.dailyGoalHits = Number(merged.dailyGoalHits) || 0;
       if (merged.todayDate !== today) {
         const yday = yesterdayKey();
         merged.streak = merged.lastDate === yday && merged.todayCount > 0 ? (merged.streak || 1) + 1 : (merged.lastDate === today ? merged.streak : 1);
@@ -194,8 +204,12 @@
       qs.due = now + 2 * 60 * 1000; // Nhắc lại sau 2 phút
       state.xp += 2; // Khích lệ nỗ lực
     }
+    if ((state.todayCount || 0) >= DAILY_GOAL) {
+      state.dailyGoalHits = Math.max(state.dailyGoalHits || 0, 1);
+    }
     saveState();
     updateTopHud();
+    if (typeof evaluateMedals === 'function') evaluateMedals(true);
     if (typeof scheduleCloudSync === 'function') scheduleCloudSync();
   }
 
@@ -480,17 +494,77 @@
     return ordered.slice(0, Math.min(size, ordered.length));
   }
 
+  // ====== ACHIEVEMENT MEDALS (12 HUY CHƯƠNG) ======
+  const MEDALS = [
+    { id: 'first_spark', title: 'Khởi Động Nơ-ron', desc: 'Trả lời câu hỏi đầu tiên trên hành trình 3 ngày.', cond: 'Xem tối thiểu 1 câu', tier: 'bronze', color: '#FF9F1C', ico: '⚡', test: (_st, m) => m.seen >= 1 },
+    { id: 'xp_100', title: 'Tia Lửa Điện Thế', desc: 'Tích lũy 100 điểm XP qua luyện tập & thi thử.', cond: 'Đạt ≥ 100 XP', tier: 'bronze', color: '#FF6B4A', ico: '🔥', test: (st) => (st.xp || 0) >= 100 },
+    { id: 'xp_500', title: 'Xung Thần Kinh Vàng', desc: 'Chạm mốc 500 XP luyện tập bền bỉ.', cond: 'Đạt ≥ 500 XP', tier: 'silver', color: '#35B5FF', ico: '💫', test: (st) => (st.xp || 0) >= 500 },
+    { id: 'xp_1000', title: 'Thần Tốc 1000 XP', desc: 'Bứt phá mốc 1000 XP siêu tốc trong 3 ngày.', cond: 'Đạt ≥ 1000 XP', tier: 'gold', color: '#FFB800', ico: '👑', test: (st) => (st.xp || 0) >= 1000 },
+    { id: 'daily_50', title: 'Chạm Đích Mỗi Ngày', desc: 'Hoàn thành đủ chỉ tiêu 50 lượt học trong một ngày.', cond: 'Đạt ≥ 50 lượt/ngày', tier: 'silver', color: '#00B884', ico: '🎯', test: (st) => (st.dailyGoalHits || 0) >= 1 || (st.todayCount || 0) >= DAILY_GOAL },
+    { id: 'streak_3', title: 'Kỷ Luật 3 Ngày', desc: 'Duy trì chuỗi ôn tập liên tục đủ lộ trình 3 ngày.', cond: 'Chuỗi ≥ 3 ngày', tier: 'gold', color: '#FF4D79', ico: '🗓️', test: (st) => (st.streak || 1) >= 3 },
+    { id: 'hosp_cure', title: 'Bác Sĩ Hồi Sức', desc: 'Đã rèn luyện và làm sạch Bệnh viện Câu Sai.', cond: 'Đã xem ≥ 15 câu & 0 câu sai chờ cấp cứu', tier: 'silver', color: '#FF4D79', ico: '🚑', test: (_st, m) => m.seen >= 15 && m.hospital === 0 },
+    { id: 'day1_boss', title: 'Chinh Phục Ngày 1', desc: 'Thuộc toàn bộ Phần 1 + Phần 2 (160 câu nền tảng).', cond: 'Thuộc 160/160 câu Ngày 1', tier: 'gold', color: '#00B884', ico: '🧠', test: (st) => DATA.questions.filter((q) => q.d === 1).every((q) => (st.qMap[q.id]?.box || 0) >= 3) },
+    { id: 'honest_exam', title: 'Sĩ Tử Trung Thực', desc: 'Hoàn thành bài Thi Thử với Chế độ Chống Gian Lận (0 vi phạm).', cond: 'Nộp 1 đề Thi thử hợp lệ (0 vi phạm)', tier: 'silver', color: '#00B884', ico: '🛡️', test: (st) => (st.cleanExams || 0) >= 1 },
+    { id: 'exam_8', title: 'Vượt Vũ Môn 8+', desc: 'Đạt từ 8.0 điểm trở lên trong phòng Thi Thử hợp lệ.', cond: 'Thi thử hợp lệ ≥ 8.0/10', tier: 'gold', color: '#35B5FF', ico: '🏅', test: (st) => (st.bestCleanExam || 0) >= 8.0 },
+    { id: 'exam_95', title: 'Thủ Khoa Synapse', desc: 'Chinh phục điểm số ≥ 9.5/10 ở phòng Thi Thử hợp lệ.', cond: 'Thi thử hợp lệ ≥ 9.5/10', tier: 'diamond', color: '#7C5CFF', ico: '💎', test: (st) => (st.bestCleanExam || 0) >= 9.5 },
+    { id: 'master_489', title: 'Giáo Sư Luria', desc: 'Đưa toàn bộ 489/489 câu lên hộp SRS ≥ 3!', cond: 'Thuộc 489/489 câu', tier: 'diamond', color: '#7C5CFF', ico: '🏆', test: (_st, m) => m.mastered >= DATA.total },
+  ];
+
+  function medalSvg(medal, unlocked = true, size = 46) {
+    const ringFill = !unlocked ? '#E5E0EE' : medal.tier === 'diamond' ? '#B99AFF' : medal.tier === 'gold' ? '#FFD147' : medal.tier === 'silver' ? '#7CE0FF' : '#FFB36B';
+    const innerFill = !unlocked ? '#F4F1F8' : '#FFFDF7';
+    const ribA = !unlocked ? '#BDB5CA' : medal.color;
+    const ribB = !unlocked ? '#D3CCE0' : '#FF4D79';
+    return `
+      <svg width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true">
+        <path d="M15 4 L21 4 L23 16 L17 16 Z" fill="${ribA}" stroke="#1E1B2E" stroke-width="2.2" stroke-linejoin="round"/>
+        <path d="M27 4 L33 4 L31 16 L25 16 Z" fill="${ribB}" stroke="#1E1B2E" stroke-width="2.2" stroke-linejoin="round"/>
+        <circle cx="24" cy="29" r="15" fill="${ringFill}" stroke="#1E1B2E" stroke-width="2.6"/>
+        <circle cx="24" cy="29" r="11" fill="${innerFill}" stroke="#1E1B2E" stroke-width="1.8" stroke-dasharray="${unlocked ? 'none' : '3 2'}"/>
+        <text x="24" y="34" text-anchor="middle" font-size="13">${unlocked ? medal.ico : '🔒'}</text>
+      </svg>`;
+  }
+
+  function evaluateMedals(notify = true) {
+    if (!Array.isArray(state.medals)) state.medals = [];
+    const unlockedSet = new Set(state.medals);
+    const m = getMetrics();
+    const newly = [];
+    MEDALS.forEach((md) => {
+      if (!unlockedSet.has(md.id) && md.test(state, m)) {
+        unlockedSet.add(md.id);
+        newly.push(md);
+      }
+    });
+    if (newly.length > 0) {
+      state.medals = Array.from(unlockedSet);
+      saveState();
+      if (notify && !(currentView === 'exam' && ui.exam.phase === 'running')) {
+        playSfx('victory');
+        launchConfetti();
+        showToast(`🏅 Mở khóa huy chương: ${newly[0].title}${newly.length > 1 ? ` (+${newly.length - 1})` : ''}!`);
+      }
+    }
+    return newly;
+  }
+
   // ====== NAVIGATION & THEME / SOUND / POMODORO ======
   let currentView = 'roadmap';
   let activeCleanup = null;
 
   const ui = {
+    roadmap: { selectedMedal: null, releaseShown: true, starterHidden: false },
+    guide: { step: 0 },
     practice: { scope: 'day1', mode: 'flash', size: 15, session: null },
     labs: { activeLab: 'ap', apPhase: 0, hotspot: 'hillock', autoMode: 'sym', sleepStage: 'N3', luriaBlock: 1, expRule: 0, mnemonicSec: 'all' },
-    exam: { phase: 'setup', cfgSize: 20, cfgMins: 15, cfgScope: 'all', run: null, reviewFilter: 'all' },
+    exam: { phase: 'setup', cfgSize: 20, cfgMins: 15, cfgScope: 'all', antiCheat: true, run: null, reviewFilter: 'all' },
     leaderboard: { sortBy: 'xp', query: '', syncing: false, lastSyncMsg: '', lastSyncTime: '', lastFetchMs: 0 },
     bank: { query: '', sec: 'all', filter: 'all', arch: 'all', hideAnswers: false, limit: 30 },
   };
+
+  function isAntiCheatExamActive() {
+    return currentView === 'exam' && ui.exam.phase === 'running' && Boolean(ui.exam.run?.antiCheat);
+  }
 
   function cleanupActiveTimers() {
     if (typeof activeCleanup === 'function') {
@@ -500,6 +574,13 @@
   }
 
   function switchView(view) {
+    if (isAntiCheatExamActive() && view !== 'exam') {
+      if (!window.confirm('🛡️ Chế độ chống gian lận đang bật! Nếu chuyển sang mục khác ngay lúc này, bài thi sẽ tự động nộp. Bạn có chắc muốn rời phòng thi?')) {
+        return;
+      }
+      finishExamRun('Rời khỏi phòng thi khi đang bật chống gian lận');
+      return;
+    }
     cleanupActiveTimers();
     currentView = view;
     document.querySelectorAll('.nav-pill, .mobile-tab').forEach((btn) => {
@@ -559,6 +640,174 @@
       }, 1000);
     }
     syncPomoUI();
+  }
+
+  // ====== BEGINNER GUIDE WALKTHROUGH MODAL (4 BƯỚC) ======
+  const GUIDE_STEPS = [
+    {
+      title: '1/4 • Lộ Trình 3 Ngày & Học SRS Thông Minh',
+      mood: 'happy',
+      lead: 'Không cần học nhồi nhét! 489 câu đã được chia gọn theo nhịp 3 ngày (~163 câu/ngày).',
+      bullets: [
+        '🗺️ Mở tab <strong>Lộ trình</strong> và bấm nút đỏ <strong>⚡ Luyện ngay</strong> để học theo chặng 15 câu.',
+        '🧠 Thẻ dễ được đẩy lịch ôn xa (16–72 giờ), thẻ hay nhầm được nhắc lại sau 2 phút.',
+        '🍅 Bấm biểu tượng <strong>🍅 Pomodoro</strong> trên thanh công cụ để bật hẹn giờ học 15 phút / nghỉ 3 phút.',
+      ],
+    },
+    {
+      title: '2/4 • 5 Mini-Game Luyện Tập & Bệnh Viện Câu Sai',
+      mood: 'cool',
+      lead: 'Thay trắc nghiệm nhàm chán bằng 5 chế độ phản xạ và sơ đồ giải phẫu tương tác.',
+      bullets: [
+        '🎮 Chọn 1 trong 5 chế độ: <strong>Lật Thẻ, Đúng hay Bẫy, Ghép Cặp, Săn Từ Khóa, Đấu Boss</strong>.',
+        '🚑 Mọi câu trả lời sai tự động vào <strong>Bệnh viện Câu Sai</strong> — trả lời đúng 2 lần liên tiếp để “xuất viện”.',
+        '🎨 Ghé tab <strong>Sơ đồ</strong> để tương tác mô hình Điện thế hoạt động, Não 3D & 32 Mẹo nhớ siêu nhanh.',
+      ],
+    },
+    {
+      title: '3/4 • Phòng Thi Thử Chống Gian Lận 🛡️',
+      mood: 'thinking',
+      lead: 'Kiểm tra trình độ thực tế như phòng thi thật với chế độ bảo vệ nghiêm ngặt.',
+      bullets: [
+        '🛡️ Mặc định bật <strong>Chống Gian Lận</strong>: tự bật toàn màn hình, khóa sao chép / chuột phải / phím tắt tra cứu.',
+        '⚠️ Nếu chuyển tab, mở app khác hoặc thoát màn hình, hệ thống cảnh báo ngay — đủ <strong>3 lần vi phạm tự nộp bài</strong>.',
+        '✅ Nộp bài hợp lệ với <strong>0 vi phạm</strong> để được gắn dấu chuẩn & mở khóa huy chương danh dự!',
+      ],
+    },
+    {
+      title: '4/4 • Đồng Bộ Đám Mây, Đua Top & Săn 12 Huy Chương 🏅',
+      mood: 'happy',
+      lead: 'Học chung bạn bè ở xa, giữ nguyên 489 câu khi đổi máy và sưu tầm đủ 12 huy chương.',
+      bullets: [
+        '👤 Bấm <strong>Đăng nhập</strong> để đồng bộ <strong>XP + toàn bộ 489 câu</strong> lên đám mây hoặc lấy mã sao lưu <code>NT3D1...</code>.',
+        '🏆 Vào tab <strong>Xếp hạng</strong> để xem bạn bè thật đang ở hạng mấy (tự cập nhật mỗi 10 giây).',
+        '🏅 Hoàn thành các mốc XP, chuỗi ngày, Bệnh viện sai & Thi thử sạch để mở khóa đủ <strong>12 Huy Chương</strong>!',
+      ],
+    },
+  ];
+
+  function openGuideModal(step = 0) {
+    if (isAntiCheatExamActive()) {
+      showToast('🛡️ Đang bật chống gian lận — hãy nộp bài trước khi mở Hướng dẫn!');
+      return;
+    }
+    ui.guide.step = Math.max(0, Math.min(GUIDE_STEPS.length - 1, Number(step) || 0));
+    renderGuideModal();
+    document.getElementById('guide-modal')?.classList.remove('hidden');
+    playSfx('pop');
+  }
+
+  function closeGuideModal() {
+    document.getElementById('guide-modal')?.classList.add('hidden');
+  }
+
+  function renderGuideModal() {
+    const body = document.getElementById('guide-modal-body');
+    if (!body) return;
+    const idx = ui.guide.step || 0;
+    const st = GUIDE_STEPS[idx];
+    const isLast = idx === GUIDE_STEPS.length - 1;
+
+    body.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px;">
+        <h2 id="guide-modal-title" style="font-size:1.1rem;font-weight:900;">🎓 Chỉ Dẫn Nhanh Cho Người Mới</h2>
+        <button id="guide-close-btn" class="icon-btn" type="button" aria-label="Đóng">✕</button>
+      </div>
+      <div class="guide-dots">
+        ${GUIDE_STEPS.map((_, i) => `<span class="guide-dot ${i === idx ? 'active' : ''}"></span>`).join('')}
+      </div>
+      <div class="guide-illus">
+        <div style="flex-shrink:0;">${sparkySvg(st.mood, 56)}</div>
+        <div>
+          <div style="font-size:0.95rem;font-weight:900;margin-bottom:3px;">${escHtml(st.title)}</div>
+          <div style="font-size:0.81rem;font-weight:700;color:var(--muted);line-height:1.35;">${escHtml(st.lead)}</div>
+        </div>
+      </div>
+      <div class="guide-bullets">
+        ${st.bullets.map((b) => `<div class="guide-bullet-item">${b}</div>`).join('')}
+      </div>
+      <div style="display:flex;gap:8px;justify-content:space-between;align-items:center;">
+        <button id="guide-prev-btn" class="btn btn-soft btn-sm" ${idx === 0 ? 'disabled' : ''} type="button">← Bước trước</button>
+        ${!isLast
+          ? `<button id="guide-next-btn" class="btn btn-primary btn-sm" style="flex:1;" type="button">Bước tiếp theo →</button>`
+          : `<button id="guide-start-btn" class="btn btn-mint btn-sm" style="flex:1;" type="button">🚀 Bắt đầu học Ngày 1 ngay!</button>`}
+      </div>`;
+
+    document.getElementById('guide-close-btn')?.addEventListener('click', closeGuideModal);
+    document.getElementById('guide-prev-btn')?.addEventListener('click', () => {
+      if (ui.guide.step > 0) { ui.guide.step -= 1; renderGuideModal(); playSfx('pop'); }
+    });
+    document.getElementById('guide-next-btn')?.addEventListener('click', () => {
+      if (ui.guide.step < GUIDE_STEPS.length - 1) { ui.guide.step += 1; renderGuideModal(); playSfx('pop'); }
+    });
+    document.getElementById('guide-start-btn')?.addEventListener('click', () => {
+      closeGuideModal();
+      ui.practice.scope = 'day1';
+      ui.practice.session = null;
+      switchView('practice');
+    });
+  }
+
+  function isReleaseBannerDismissed() {
+    if (!ui.roadmap.releaseShown) return true;
+    try { return localStorage.getItem(RELEASE_DISMISS_KEY) === '1'; } catch (_) { return false; }
+  }
+  function isStarterDismissed() {
+    if (ui.roadmap.starterHidden) return true;
+    try { return localStorage.getItem(STARTER_DISMISS_KEY) === '1'; } catch (_) { return false; }
+  }
+
+  function renderMedalsCardInnerHtml() {
+    const unlockedSet = new Set(Array.isArray(state.medals) ? state.medals : []);
+    const selectedId = ui.roadmap.selectedMedal || MEDALS.find((md) => unlockedSet.has(md.id))?.id || MEDALS[0].id;
+    const sel = MEDALS.find((md) => md.id === selectedId) || MEDALS[0];
+    const selUnlocked = unlockedSet.has(sel.id);
+
+    return `
+      <div class="section-heading" style="margin:0;">
+        <h2 style="margin:0;">🏅 Bộ Sưu Tập Huy Chương</h2>
+        <span class="pill-tag" style="background:var(--sun);color:#1E1B2E;">${unlockedSet.size}/${MEDALS.length} huy chương</span>
+      </div>
+      <div class="medals-grid">
+        ${MEDALS.map((md) => {
+          const ok = unlockedSet.has(md.id);
+          return `
+            <button class="medal-tile ${ok ? `unlocked tier-${md.tier}` : 'locked'} ${md.id === sel.id ? 'selected' : ''}" data-medal-id="${md.id}" type="button">
+              ${medalSvg(md, ok, 46)}
+              <span class="medal-title">${escHtml(md.title)}</span>
+            </button>`;
+        }).join('')}
+      </div>
+      <div id="medal-detail-bar" class="medal-detail-bar">
+        <div style="display:flex;align-items:center;gap:9px;min-width:0;flex:1;">
+          <div style="flex-shrink:0;">${medalSvg(sel, selUnlocked, 36)}</div>
+          <div style="min-width:0;">
+            <div style="font-weight:900;">${escHtml(sel.title)} — <span style="font-weight:700;color:var(--muted);">${escHtml(sel.desc)}</span></div>
+            <div style="font-size:0.76rem;font-weight:800;color:var(--muted);margin-top:2px;">Điều kiện: ${escHtml(sel.cond)}</div>
+          </div>
+        </div>
+        <span class="pill-tag" style="background:${selUnlocked ? 'var(--mint)' : 'var(--paper-alt)'};color:${selUnlocked ? '#FFF' : 'var(--ink)'};">
+          ${selUnlocked ? '✅ Đã mở khóa' : '🔒 Chưa mở'}
+        </span>
+      </div>`;
+  }
+
+  function refreshMedalsCardOnly() {
+    const wrap = document.getElementById('medals-showcase-card');
+    if (wrap) {
+      wrap.innerHTML = renderMedalsCardInnerHtml();
+      bindMedalsCardClicks();
+    }
+  }
+
+  function bindMedalsCardClicks() {
+    document.querySelectorAll('.medal-tile').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        ui.roadmap.selectedMedal = btn.dataset.medalId;
+        playSfx('pop');
+        refreshMedalsCardOnly();
+      });
+    });
   }
 
   // ====== VIEW 1: 3-DAY ROADMAP ======
@@ -646,13 +895,41 @@
       </div>
     `).join('');
 
+    const showRelease = !isReleaseBannerDismissed();
+    const showStarter = m.seen < 5 && !isStarterDismissed();
+
     return `
+      ${showRelease ? `
+        <section id="release-banner" class="release-banner pop-in">
+          <div class="release-head">
+            <div style="min-width:0;">
+              <div class="pill-tag" style="background:var(--coral);color:#FFF;margin-bottom:5px;">✨ MỚI NHẤT • PHIÊN BẢN v${APP_VERSION}</div>
+              <div style="font-size:0.98rem;font-weight:900;">Cập nhật lớn NeuroToon 3D v${APP_VERSION} — Dễ dùng hơn, Chống gian lận &amp; Săn Huy Chương!</div>
+            </div>
+            <button id="rel-close-btn" class="release-close-btn" type="button" aria-label="Ẩn thông báo cập nhật">✕</button>
+          </div>
+          <div class="release-pills">
+            <span class="pill-tag" style="background:var(--mint-soft);">🛡️ Thi thử Chống Gian Lận</span>
+            <span class="pill-tag" style="background:var(--sun-soft);">🏅 12 Huy Chương Thành Tựu</span>
+            <span class="pill-tag" style="background:var(--violet-soft);">🎓 Chỉ dẫn cho người mới</span>
+            <span class="pill-tag" style="background:var(--paper-alt);">✨ Bố cục gọn &amp; ☁️ Đồng bộ 489 câu</span>
+          </div>
+          <div class="release-actions">
+            <button id="rel-guide-btn" class="btn btn-sm btn-sun" type="button">🎓 Xem hướng dẫn nhanh</button>
+            <button id="rel-exam-btn" class="btn btn-sm btn-mint" type="button">🛡️ Thử Thi Chống Gian Lận</button>
+          </div>
+        </section>` : ''}
+
       <section class="hero-grid">
         <div class="comic-card halftone hero-main">
           <div class="hero-top">
-            <div>
+            <div style="width:100%;">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+                <button id="hero-rel-btn" class="pill-tag" style="background:var(--sun);color:#1E1B2E;cursor:pointer;" type="button">🚀 v${APP_VERSION} • Có gì mới?</button>
+                <span class="pill-tag" style="background:var(--paper-alt);">489 câu chuẩn</span>
+              </div>
               <h1 class="hero-h1">Bứt Phá 489 Câu Thần Kinh Trong 3 Ngày!</h1>
-              <p class="hero-lead">Biến trắc nghiệm khô khan thành 5 mini-game phản xạ, sơ đồ tương tác và lịch ôn lặp lại ngắt quãng khoa học.</p>
+              <p class="hero-lead">Học nhanh nhớ lâu với 5 mini-game phản xạ, sơ đồ tương tác và lịch ôn lặp lại ngắt quãng khoa học.</p>
             </div>
           </div>
           <div class="mascot-box">
@@ -662,11 +939,13 @@
               <div>${sparkyLine}</div>
             </div>
           </div>
-          <div class="hero-actions">
-            <button id="hero-continue-btn" class="btn btn-primary" type="button">⚡ Luyện ngay P${recSec.id}: ${escHtml(recSec.short)}</button>
-            <button id="hero-due-btn" class="btn btn-mint" type="button">🔄 Ôn SRS đến hạn (${m.due})</button>
-            <button id="hero-hosp-btn" class="btn btn-berry" type="button">🚑 Bệnh viện sai (${m.hospital})</button>
-            <button id="hero-share-qr-btn" class="btn btn-sun" type="button">📲 Chia sẻ QR</button>
+          <div style="display:grid;gap:9px;">
+            <button id="hero-continue-btn" class="btn btn-primary hero-cta-primary" type="button">⚡ Luyện ngay P${recSec.id}: ${escHtml(recSec.short)}</button>
+            <div class="hero-sub-actions">
+              <button id="hero-due-btn" class="btn btn-sm btn-mint" type="button">🔄 SRS đến hạn (${m.due})</button>
+              <button id="hero-hosp-btn" class="btn btn-sm btn-berry" type="button">🚑 Bệnh viện sai (${m.hospital})</button>
+              <button id="hero-guide-btn" class="btn btn-sm btn-sky" type="button">🎓 Hướng dẫn</button>
+            </div>
           </div>
         </div>
 
@@ -694,11 +973,53 @@
             <div class="mini-kpi"><div class="mini-kpi-val" style="color:var(--sky);">${state.bestExam ? state.bestExam + '/10' : '—'}</div><div class="mini-kpi-lbl">Thi thử cao nhất</div></div>
           </div>
 
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-            <button id="hero-open-labs-btn" class="btn btn-sky btn-sm" type="button">🎨 Sơ Đồ &amp; Mẹo</button>
+          <div class="stats-actions-grid">
+            <button id="hero-open-labs-btn" class="btn btn-sky btn-sm" type="button">🎨 Sơ Đồ</button>
             <button id="hero-open-lb-btn" class="btn btn-sun btn-sm" type="button">🏆 ${escHtml(getMyRankSummary())}</button>
+            <button id="hero-share-qr-btn" class="btn btn-soft btn-sm" type="button">📲 Mã QR</button>
           </div>
         </aside>
+      </section>
+
+      ${showStarter ? `
+        <section class="starter-card pop-in">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <div>
+              <strong style="font-size:1.02rem;">🌱 Bạn Mới Bắt Đầu? Chỉ 3 Bước Rất Đơn Giản!</strong>
+              <div style="font-size:0.81rem;font-weight:700;color:var(--muted);">Làm theo đúng 3 bước này để nhớ chắc 489 câu chỉ trong 3 ngày:</div>
+            </div>
+            <div style="display:flex;gap:7px;align-items:center;">
+              <button id="starter-guide-btn" class="btn btn-sm btn-sun" type="button">🎓 Hướng dẫn 4 bước</button>
+              <button id="starter-dismiss-btn" class="btn btn-sm btn-soft" type="button">Đã hiểu ✕</button>
+            </div>
+          </div>
+          <div class="starter-steps">
+            <div class="starter-step">
+              <div class="starter-num">1</div>
+              <div>
+                <div style="font-weight:900;font-size:0.88rem;">Bắt đầu từ Ngày 1</div>
+                <div style="font-size:0.78rem;color:var(--muted);font-weight:700;">Bấm nút đỏ <strong>⚡ Luyện ngay</strong> hoặc chọn từng phần bên dưới theo chặng 15 câu.</div>
+              </div>
+            </div>
+            <div class="starter-step">
+              <div class="starter-num">2</div>
+              <div>
+                <div style="font-weight:900;font-size:0.88rem;">Học qua Mini-Game &amp; Sơ Đồ</div>
+                <div style="font-size:0.78rem;color:var(--muted);font-weight:700;">Đổi 5 chế độ chống chán; câu sai tự vào <strong>🚑 Bệnh viện</strong> để ôn lại.</div>
+              </div>
+            </div>
+            <div class="starter-step">
+              <div class="starter-num">3</div>
+              <div>
+                <div style="font-weight:900;font-size:0.88rem;">Thi Thử &amp; Săn Huy Chương</div>
+                <div style="font-size:0.78rem;color:var(--muted);font-weight:700;">Bật <strong>🛡️ Chống gian lận</strong> khi thi thử, mở khóa 12 huy chương &amp; đua Top!</div>
+              </div>
+            </div>
+          </div>
+        </section>` : ''}
+
+      <section id="medals-showcase-card" class="comic-card medals-card">
+        ${renderMedalsCardInnerHtml()}
       </section>
 
       <div class="section-heading">
@@ -707,14 +1028,38 @@
       </div>
       <div class="days-grid">${daysHtml}</div>
 
-      <div class="section-heading">
-        <h2>🧠 6 Thủ Thuật Học Nhanh Nhớ Dai Được Tích Hợp Sẵn</h2>
-      </div>
-      <div class="tricks-grid">${tricksHtml}</div>
+      <details class="lb-advanced-details" style="margin-top:20px;">
+        <summary>🧠 6 Thủ Thuật Học Nhanh Nhớ Dai Được Tích Hợp Sẵn ▾</summary>
+        <div class="tricks-grid">${tricksHtml}</div>
+      </details>
     `;
   }
 
   function bindRoadmapEvents() {
+    document.getElementById('rel-close-btn')?.addEventListener('click', () => {
+      ui.roadmap.releaseShown = false;
+      try { localStorage.setItem(RELEASE_DISMISS_KEY, '1'); } catch (_) {}
+      playSfx('pop');
+      renderCurrentView();
+    });
+    document.getElementById('hero-rel-btn')?.addEventListener('click', () => {
+      ui.roadmap.releaseShown = true;
+      try { localStorage.removeItem(RELEASE_DISMISS_KEY); } catch (_) {}
+      playSfx('pop');
+      renderCurrentView();
+    });
+    document.getElementById('rel-guide-btn')?.addEventListener('click', () => openGuideModal(0));
+    document.getElementById('rel-exam-btn')?.addEventListener('click', () => switchView('exam'));
+    document.getElementById('hero-guide-btn')?.addEventListener('click', () => openGuideModal(0));
+    document.getElementById('starter-guide-btn')?.addEventListener('click', () => openGuideModal(0));
+    document.getElementById('starter-dismiss-btn')?.addEventListener('click', () => {
+      ui.roadmap.starterHidden = true;
+      try { localStorage.setItem(STARTER_DISMISS_KEY, '1'); } catch (_) {}
+      playSfx('pop');
+      renderCurrentView();
+    });
+    bindMedalsCardClicks();
+
     document.querySelectorAll('.start-sec-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         ui.practice.scope = 'sec' + btn.dataset.sec;
@@ -1792,7 +2137,32 @@
     });
   }
 
-  // ====== VIEW 4: EXAM SIMULATOR ======
+  // ====== VIEW 4: EXAM SIMULATOR (ANTI-CHEAT READY) ======
+  function showAntiCheatWarning(run, reason) {
+    const modal = document.getElementById('anticheat-modal');
+    const body = document.getElementById('anticheat-modal-body');
+    if (!modal || !body) {
+      showToast(`⚠️ Cảnh báo chống gian lận (${run.violations}/${run.maxViolations}): ${reason}`);
+      return;
+    }
+    body.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;">
+        <h2 id="ac-modal-title" style="font-size:1.06rem;font-weight:900;color:var(--berry);">⚠️ Cảnh Báo Chống Gian Lận (${run.violations}/${run.maxViolations})</h2>
+        <button id="ac-close-btn" class="icon-btn" type="button" aria-label="Đóng">✕</button>
+      </div>
+      <div style="background:var(--coral-soft);border:2px solid var(--ink);border-radius:14px;padding:10px 12px;font-weight:800;font-size:0.86rem;margin-bottom:10px;">
+        Phát hiện vi phạm phòng thi: <strong>${escHtml(reason)}</strong>
+      </div>
+      <p style="font-size:0.82rem;color:var(--muted);font-weight:700;margin-bottom:12px;">
+        Hệ thống sẽ <strong>tự động nộp bài</strong> khi chạm mốc <strong>${run.maxViolations}/${run.maxViolations}</strong> lần cảnh báo. Hãy tập trung hoàn thành bài thi trung thực!
+      </p>
+      <button id="ac-ack-btn" class="btn btn-primary" style="width:100%;" type="button">🛡️ Tôi đã hiểu — Quay lại làm bài</button>
+    `;
+    modal.classList.remove('hidden');
+    document.getElementById('ac-close-btn')?.addEventListener('click', () => modal.classList.add('hidden'));
+    document.getElementById('ac-ack-btn')?.addEventListener('click', () => modal.classList.add('hidden'));
+  }
+
   function startExamRun() {
     const ex = ui.exam;
     let chosen;
@@ -1823,15 +2193,39 @@
       })),
       idx: 0,
       secLeft: ex.cfgMins * 60,
+      antiCheat: Boolean(ex.antiCheat),
+      violations: 0,
+      maxViolations: 3,
+      violationLog: [],
+      lastViolationMs: 0,
+      enteredFullscreen: false,
+      intentionalExitFs: false,
+      inConfirm: false,
     };
     ex.phase = 'running';
+    if (ex.run.antiCheat && document.documentElement?.requestFullscreen) {
+      try {
+        const p = document.documentElement.requestFullscreen();
+        if (p && typeof p.then === 'function') {
+          p.then(() => { if (ex.run) ex.run.enteredFullscreen = true; }).catch(() => {});
+        }
+      } catch (_) {}
+    }
     playSfx('pop');
   }
 
-  function finishExamRun() {
+  function finishExamRun(autoReason = '') {
     const ex = ui.exam;
     const run = ex.run;
-    if (!run) return;
+    if (!run || ex.phase !== 'running') return;
+    run.intentionalExitFs = true;
+    cleanupActiveTimers();
+    document.body.classList.remove('exam-locked');
+    document.getElementById('anticheat-modal')?.classList.add('hidden');
+    if (document.fullscreenElement && document.exitFullscreen) {
+      document.exitFullscreen().catch(() => {});
+    }
+
     let right = 0;
     const wrongIds = [];
     const secStats = {};
@@ -1853,15 +2247,41 @@
     const score10 = Number(((right / run.items.length) * 10).toFixed(1));
     if (!state.bestExam || score10 > state.bestExam) {
       state.bestExam = score10;
-      saveState();
     }
-    ex.result = { right, total: run.items.length, score10, wrongIds, secStats };
+    const isClean = Boolean(run.antiCheat && (run.violations || 0) === 0 && !autoReason);
+    if (isClean) {
+      state.cleanExams = (state.cleanExams || 0) + 1;
+      if (state.bestCleanExam == null || score10 > state.bestCleanExam) {
+        state.bestCleanExam = score10;
+      }
+    }
+    saveState();
+
+    ex.result = {
+      right,
+      total: run.items.length,
+      score10,
+      wrongIds,
+      secStats,
+      antiCheat: Boolean(run.antiCheat),
+      violations: run.violations || 0,
+      violationLog: run.violationLog || [],
+      autoReason: autoReason || '',
+      isClean,
+    };
     ex.phase = 'result';
-    if (score10 >= 7) {
-      playSfx('victory');
-      launchConfetti();
-    } else {
-      playSfx('bell');
+
+    const newly = evaluateMedals(true);
+    if (!newly.length) {
+      if (score10 >= 7) {
+        playSfx('victory');
+        launchConfetti();
+      } else {
+        playSfx('bell');
+      }
+    }
+    if (autoReason) {
+      showToast(`⚠️ Đã tự động nộp bài: ${autoReason}`);
     }
     if (typeof pushMyScoreToGlobal === 'function') pushMyScoreToGlobal(true);
     renderCurrentView();
@@ -1896,6 +2316,19 @@
                 ${DATA.sections.map((s) => `<option value="sec${s.id}" ${ex.cfgScope === 'sec' + s.id ? 'selected' : ''}>Phần ${s.id}: ${escHtml(s.short)}</option>`).join('')}
               </select>
             </div>
+
+            <label class="exam-ac-box" style="cursor:pointer;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+                <span style="font-weight:900;font-size:0.94rem;">🛡️ Chế Độ Chống Gian Lận Phòng Thi (Khuyên dùng)</span>
+                <input id="exam-ac-toggle" type="checkbox" ${ex.antiCheat ? 'checked' : ''} style="width:20px;height:20px;accent-color:var(--mint);cursor:pointer;" />
+              </div>
+              <div style="font-size:0.8rem;color:var(--muted);font-weight:700;line-height:1.45;">
+                • Tự bật toàn màn hình, khóa sao chép văn bản &amp; chuột phải<br>
+                • Chặn phím tắt F12, Ctrl+C, Ctrl+V, Ctrl+F &amp; chuyển tab giữa giờ thi<br>
+                • Cảnh báo rời phòng thi (đủ <strong>3/3 lần</strong> hệ thống tự động nộp bài)<br>
+                • Hoàn thành với <strong>0 vi phạm</strong> để nhận dấu hợp lệ &amp; mở khóa 🏅 Huy chương!
+              </div>
+            </label>
           </div>
 
           <button id="exam-start-btn" class="btn btn-primary" style="width:100%;font-size:1.05rem;" type="button">🚀 Bắt đầu tính giờ làm bài!</button>
@@ -1909,7 +2342,18 @@
       const answeredCount = run.items.filter((i) => i.picked !== null).length;
 
       return `
-        <div class="arena-shell">
+        <div class="arena-shell ${run.antiCheat ? 'exam-protected' : ''}">
+          ${run.antiCheat ? `
+            <div id="exam-ac-bar" class="exam-ac-bar ${run.violations >= 2 ? 'danger' : run.violations >= 1 ? 'warn' : ''}">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span>🛡️ Đang bật Chống Gian Lận</span>
+                <span id="exam-ac-pill" class="pill-tag" style="background:${run.violations === 0 ? 'var(--mint)' : run.violations === 1 ? 'var(--sun)' : 'var(--berry)'};color:${run.violations === 1 ? '#1E1B2E' : '#FFF'};">
+                  Cảnh báo: ${run.violations}/${run.maxViolations}
+                </span>
+              </div>
+              <button id="exam-fs-btn" class="btn btn-sm btn-soft" type="button">⛶ Toàn màn hình</button>
+            </div>` : ''}
+
           <div class="comic-card" style="margin-bottom:14px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
@@ -1973,6 +2417,21 @@
           <div style="font-size:2.6rem;font-weight:900;margin:6px 0;">${res.score10} / 10 điểm</div>
           <p style="color:var(--muted);font-weight:800;">Đúng ${res.right}/${res.total} câu • Sai/Bỏ trống ${res.wrongIds.length} câu (đã tự động chuyển vào Bệnh viện Câu Sai)</p>
 
+          <div style="margin:10px 0;">
+            ${res.isClean
+              ? '<span class="pill-tag" style="background:var(--mint);color:#FFF;">🛡️ BÀI THI HỢP LỆ — 0 VI PHẠM</span>'
+              : res.antiCheat
+                ? `<span class="pill-tag" style="background:var(--berry);color:#FFF;">⚠️ Đã ghi nhận ${res.violations}/${ui.exam.run?.maxViolations || 3} cảnh báo${res.autoReason ? ` • ${escHtml(res.autoReason)}` : ''}</span>`
+                : '<span class="pill-tag" style="background:var(--paper-alt);">Chế độ tự do (không bật chống gian lận)</span>'}
+          </div>
+          ${res.antiCheat && res.violationLog && res.violationLog.length > 0 ? `
+            <div style="text-align:left;background:var(--coral-soft);border:2px solid var(--ink);border-radius:14px;padding:9px 12px;margin:8px 0;font-size:0.8rem;font-weight:700;">
+              <strong>Nhật ký cảnh báo phòng thi:</strong>
+              <ul style="margin:4px 0 0 18px;">
+                ${res.violationLog.map((v) => `<li>${escHtml(v.at)} — ${escHtml(v.reason)}</li>`).join('')}
+              </ul>
+            </div>` : ''}
+
           <div style="text-align:left;margin-top:16px;">
             <strong style="font-size:0.95rem;">📊 Phân tích phong độ theo từng Phần:</strong>
             <div class="diag-bars">${diagHtml}</div>
@@ -2026,6 +2485,10 @@
       document.getElementById('exam-scope-sel')?.addEventListener('change', (e) => {
         ex.cfgScope = e.target.value;
       });
+      document.getElementById('exam-ac-toggle')?.addEventListener('change', (e) => {
+        ex.antiCheat = Boolean(e.target.checked);
+        playSfx('pop');
+      });
       document.getElementById('exam-start-btn')?.addEventListener('click', () => {
         startExamRun();
         renderCurrentView();
@@ -2041,11 +2504,100 @@
         if (clk) clk.textContent = formatMinSec(Math.max(0, run.secLeft));
         if (run.secLeft <= 0) {
           clearInterval(timerId);
-          finishExamRun();
+          finishExamRun('Hết giờ làm bài');
         }
       }, 1000);
-      activeCleanup = () => clearInterval(timerId);
 
+      let acTeardown = () => {};
+      if (run.antiCheat) {
+        document.body.classList.add('exam-locked');
+        const recordViolation = (reason) => {
+          if (ex.phase !== 'running' || !run.antiCheat || run.inConfirm) return;
+          const nowMs = Date.now();
+          if (nowMs - (run.lastViolationMs || 0) < 1500) return;
+          run.lastViolationMs = nowMs;
+          run.violations = (run.violations || 0) + 1;
+          run.violationLog.push({ at: nowClockStr(), reason });
+          playSfx('wrong');
+
+          const pill = document.getElementById('exam-ac-pill');
+          const bar = document.getElementById('exam-ac-bar');
+          if (pill) {
+            pill.textContent = `Cảnh báo: ${run.violations}/${run.maxViolations}`;
+            pill.style.background = run.violations >= 2 ? 'var(--berry)' : 'var(--sun)';
+            pill.style.color = run.violations >= 2 ? '#FFF' : '#1E1B2E';
+          }
+          if (bar) {
+            bar.classList.toggle('warn', run.violations === 1);
+            bar.classList.toggle('danger', run.violations >= 2);
+          }
+
+          if (run.violations >= run.maxViolations) {
+            finishExamRun(`Vi phạm chống gian lận ${run.maxViolations}/${run.maxViolations} lần (${reason})`);
+          } else {
+            showAntiCheatWarning(run, reason);
+          }
+        };
+
+        const onVis = () => { if (document.hidden) recordViolation('Rời tab hoặc ẩn cửa sổ trình duyệt'); };
+        const onBlur = () => { recordViolation('Chuyển sang cửa sổ hoặc ứng dụng khác'); };
+        const onFsChange = () => {
+          if (run.enteredFullscreen && !document.fullscreenElement && !run.intentionalExitFs) {
+            recordViolation('Thoát khỏi chế độ toàn màn hình');
+          }
+        };
+        const onBlockClip = (e) => { e.preventDefault(); showToast('🛡️ Chống gian lận: đã khóa sao chép / dán!'); };
+        const onCtx = (e) => { e.preventDefault(); showToast('🛡️ Chống gian lận: đã khóa menu chuột phải!'); };
+        const onSelect = (e) => { if (e.target && e.target.closest && e.target.closest('#app-main')) e.preventDefault(); };
+        const onKey = (e) => {
+          const k = (e.key || '').toLowerCase();
+          if (
+            e.key === 'F12' ||
+            ((e.ctrlKey || e.metaKey) && e.shiftKey && ['i', 'j', 'c'].includes(k)) ||
+            ((e.ctrlKey || e.metaKey) && ['c', 'v', 'x', 'u', 's', 'p', 'f', 'a'].includes(k))
+          ) {
+            e.preventDefault();
+            showToast('🛡️ Chống gian lận: đã khóa phím tắt tra cứu/sao chép!');
+          }
+        };
+
+        document.addEventListener('visibilitychange', onVis);
+        window.addEventListener('blur', onBlur);
+        document.addEventListener('fullscreenchange', onFsChange);
+        document.addEventListener('copy', onBlockClip);
+        document.addEventListener('cut', onBlockClip);
+        document.addEventListener('paste', onBlockClip);
+        document.addEventListener('contextmenu', onCtx);
+        document.addEventListener('selectstart', onSelect);
+        document.addEventListener('keydown', onKey);
+
+        acTeardown = () => {
+          document.removeEventListener('visibilitychange', onVis);
+          window.removeEventListener('blur', onBlur);
+          document.removeEventListener('fullscreenchange', onFsChange);
+          document.removeEventListener('copy', onBlockClip);
+          document.removeEventListener('cut', onBlockClip);
+          document.removeEventListener('paste', onBlockClip);
+          document.removeEventListener('contextmenu', onCtx);
+          document.removeEventListener('selectstart', onSelect);
+          document.removeEventListener('keydown', onKey);
+          document.body.classList.remove('exam-locked');
+          document.getElementById('anticheat-modal')?.classList.add('hidden');
+        };
+      }
+
+      activeCleanup = () => {
+        clearInterval(timerId);
+        acTeardown();
+      };
+
+      document.getElementById('exam-fs-btn')?.addEventListener('click', () => {
+        if (document.documentElement?.requestFullscreen) {
+          document.documentElement.requestFullscreen()
+            .then(() => { run.enteredFullscreen = true; })
+            .catch(() => { showToast('Trình duyệt hiện tại không cho phép bật toàn màn hình.'); });
+        }
+      });
       document.querySelectorAll('.q-num-btn').forEach((b) => {
         b.addEventListener('click', () => {
           run.idx = Number(b.dataset.qidx);
@@ -2073,8 +2625,17 @@
       });
       document.getElementById('exam-submit-btn')?.addEventListener('click', () => {
         const unans = run.items.filter((i) => i.picked === null).length;
-        if (unans > 0 && !window.confirm(`Còn ${unans} câu chưa chọn đáp án. Bạn vẫn muốn nộp bài chứ?`)) return;
-        finishExamRun();
+        if (unans > 0) {
+          run.inConfirm = true;
+          let ok = false;
+          try {
+            ok = window.confirm(`Còn ${unans} câu chưa chọn đáp án. Bạn vẫn muốn nộp bài chứ?`);
+          } finally {
+            run.inConfirm = false;
+          }
+          if (!ok) return;
+        }
+        finishExamRun('');
       });
       return;
     }
@@ -2367,6 +2928,7 @@
       const m = getMetrics();
       const pct = Math.round((m.mastered / m.total) * 100);
       const rank = getRankTitle(state.xp || 0);
+      const unlockedMedals = MEDALS.filter((md) => Array.isArray(state.medals) && state.medals.includes(md.id));
       body.innerHTML = `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
           <h2 id="auth-modal-title" style="font-size:1.15rem;font-weight:900;">🪪 Hồ Sơ Học Tập</h2>
@@ -2380,10 +2942,16 @@
             <span class="pill-tag" style="margin-top:5px;background:var(--sun);color:#1E1B2E;">${rank}</span>
           </div>
         </div>
-        <div class="mini-kpi-row" style="margin-bottom:14px;">
+        <div class="mini-kpi-row" style="margin-bottom:10px;">
           <div class="mini-kpi"><div class="mini-kpi-val" style="color:var(--coral);">${state.xp || 0}</div><div class="mini-kpi-lbl">Tổng XP</div></div>
           <div class="mini-kpi"><div class="mini-kpi-val" style="color:var(--mint);">${pct}%</div><div class="mini-kpi-lbl">Thuộc 489 câu</div></div>
           <div class="mini-kpi"><div class="mini-kpi-val">${state.streak || 1}</div><div class="mini-kpi-lbl">Chuỗi ngày</div></div>
+        </div>
+        <div class="medal-badge-strip">
+          <strong style="font-size:0.78rem;">🏅 Huy chương (${unlockedMedals.length}/${MEDALS.length}):</strong>
+          ${unlockedMedals.length > 0
+            ? unlockedMedals.slice(0, 6).map((md) => `<span title="${escHtml(md.title)}">${medalSvg(md, true, 26)}</span>`).join('') + (unlockedMedals.length > 6 ? `<span style="font-size:0.76rem;font-weight:900;">+${unlockedMedals.length - 6}</span>` : '')
+            : '<span style="font-size:0.76rem;color:var(--muted);font-weight:700;">Chưa có — học câu đầu tiên để mở khóa!</span>'}
         </div>
         <div style="display:grid;gap:9px;">
           <button id="prof-cloud-sync-btn" class="btn btn-mint" type="button">☁️ Đồng bộ tài khoản &amp; tiến trình ngay</button>
@@ -3328,6 +3896,11 @@
       td: stObj.todayDate || todayKey(),
       tc: Math.max(0, Number(stObj.todayCount) || 0),
       be: stObj.bestExam == null ? null : Number(stObj.bestExam),
+      ce: Math.max(0, Number(stObj.cleanExams) || 0),
+      bce: stObj.bestCleanExam == null ? null : Number(stObj.bestCleanExam),
+      dg: Math.max(0, Number(stObj.dailyGoalHits) || 0),
+      mc: Array.isArray(stObj.medals) ? stObj.medals.length : 0,
+      mids: Array.isArray(stObj.medals) ? stObj.medals : [],
       th: stObj.theme === 'dark' ? 1 : 0,
       sd: stObj.sound === false ? 0 : 1,
       ts: now,
@@ -3365,6 +3938,12 @@
     if (cloudVault.be != null) {
       base.bestExam = base.bestExam == null ? Number(cloudVault.be) : Math.max(Number(base.bestExam), Number(cloudVault.be));
     }
+    base.cleanExams = Math.max(Number(base.cleanExams) || 0, Number(cloudVault.ce) || 0);
+    if (cloudVault.bce != null) {
+      base.bestCleanExam = base.bestCleanExam == null ? Number(cloudVault.bce) : Math.max(Number(base.bestCleanExam), Number(cloudVault.bce));
+    }
+    base.dailyGoalHits = Math.max(Number(base.dailyGoalHits) || 0, Number(cloudVault.dg) || 0);
+    base.medals = Array.from(new Set([...(Array.isArray(base.medals) ? base.medals : []), ...(Array.isArray(cloudVault.mids) ? cloudVault.mids : [])]));
     const localToday = base.todayDate === today ? (Number(base.todayCount) || 0) : 0;
     const cloudToday = cloudVault.td === today ? (Number(cloudVault.tc) || 0) : 0;
     base.todayDate = today;
@@ -3474,6 +4053,7 @@
     saveAuth();
     state = merged;
     saveState();
+    evaluateMedals(false);
     ui.practice.session = null;
     ui.exam.phase = 'setup';
     applyTheme();
@@ -3498,6 +4078,7 @@
       todayCount: state.todayCount || 0,
       streak: state.streak || 1,
       bestExam: state.bestExam || 0,
+      medals: Array.isArray(state.medals) ? state.medals.length : 0,
       updatedAt: Date.now(),
       isMe: true,
       source: 'me',
@@ -3592,6 +4173,7 @@
       todayCount: Math.max(0, Number(val.todayCount) || 0),
       streak: Math.max(1, Number(val.streak) || 1),
       bestExam: Math.max(0, Number(val.bestExam) || 0),
+      medals: Math.max(0, Number(val.medals) || 0),
       updatedAt: Number(val.updatedAt) || 0,
       source: 'online',
     };
@@ -3801,6 +4383,7 @@
       todayCount: me.todayCount,
       streak: me.streak,
       bestExam: me.bestExam || 0,
+      medals: me.medals || 0,
       updatedAt: Date.now(),
     };
     lastPushMs = Date.now();
@@ -3965,6 +4548,7 @@
         todayCount: st.todayCount || 0,
         streak: st.streak || 1,
         bestExam: st.bestExam || 0,
+        medals: Array.isArray(st.medals) ? st.medals.length : 0,
         updatedAt: 0,
         isMe: false,
         source: 'local',
@@ -4055,7 +4639,7 @@
               ${badgeFor(e.source, e.isMe)}
               ${ago ? `<span style="font-size:0.7rem;font-weight:800;color:var(--muted);">${escHtml(ago)}</span>` : ''}
             </div>
-            <div class="lb-sub">@${escHtml(e.username)} • Thuộc ${e.mastered}/${DATA.total} (${pct}%) • 🔥 ${e.streak} ngày</div>
+            <div class="lb-sub">@${escHtml(e.username)} • Thuộc ${e.mastered}/${DATA.total} (${pct}%) • 🔥 ${e.streak} ngày${(e.medals || 0) > 0 ? ` • 🏅 ${e.medals}` : ''}</div>
           </div>
           <div class="lb-score-col">
             <div class="lb-score-val">${formatLbMetric(e, sortBy)}</div>
@@ -4365,7 +4949,7 @@
   function formatQrCaption(url) {
     try {
       const u = new URL(url);
-      return `⚡ ${u.host}${u.pathname === '/' ? '' : u.pathname}`.slice(0, 44);
+      return `⚡ NeuroToon 3D • ${u.host}`.slice(0, 44);
     } catch (_) {
       return '⚡ NeuroToon 3D — Web App Ôn Thi';
     }
@@ -4543,6 +5127,7 @@
     if (slot) slot.innerHTML = sparkySvg('happy', 32);
 
     applyTheme();
+    evaluateMedals(false);
     updateTopHud();
     updateAuthHud();
     syncPomoUI();
@@ -4565,19 +5150,32 @@
       playSfx('pop');
     });
 
-    // Auth & QR modal triggers
-    document.getElementById('auth-open-btn')?.addEventListener('click', () => openAuthModal('login'));
+    const guardExamTool = () => {
+      if (!isAntiCheatExamActive()) return false;
+      showToast('🛡️ Đang bật chống gian lận — hãy nộp bài trước khi mở mục khác!');
+      return true;
+    };
+
+    // Auth, Guide & QR modal triggers
+    document.getElementById('auth-open-btn')?.addEventListener('click', () => { if (!guardExamTool()) openAuthModal('login'); });
     document.getElementById('auth-modal')?.addEventListener('click', (e) => {
       if (e.target.id === 'auth-modal') closeAuthModal(true);
     });
-    document.getElementById('qr-open-btn')?.addEventListener('click', () => openQrModal('auto'));
+    document.getElementById('guide-open-btn')?.addEventListener('click', () => openGuideModal(0));
+    document.getElementById('guide-modal')?.addEventListener('click', (e) => {
+      if (e.target.id === 'guide-modal') closeGuideModal();
+    });
+    document.getElementById('anticheat-modal')?.addEventListener('click', (e) => {
+      if (e.target.id === 'anticheat-modal') document.getElementById('anticheat-modal')?.classList.add('hidden');
+    });
+    document.getElementById('qr-open-btn')?.addEventListener('click', () => { if (!guardExamTool()) openQrModal('auto'); });
     document.getElementById('qr-modal')?.addEventListener('click', (e) => {
       if (e.target.id === 'qr-modal') document.getElementById('qr-modal')?.classList.add('hidden');
     });
 
     // Pomodoro modal wiring
     const modal = document.getElementById('pomo-modal');
-    document.getElementById('pomo-open-btn')?.addEventListener('click', () => modal?.classList.remove('hidden'));
+    document.getElementById('pomo-open-btn')?.addEventListener('click', () => { if (!guardExamTool()) modal?.classList.remove('hidden'); });
     document.getElementById('pomo-close-btn')?.addEventListener('click', () => modal?.classList.add('hidden'));
     modal?.addEventListener('click', (e) => {
       if (e.target === modal) modal.classList.add('hidden');
@@ -4605,8 +5203,10 @@
     document.addEventListener('keydown', (e) => {
       if (e.code === 'Escape') {
         closeAuthModal(true);
+        closeGuideModal();
         document.getElementById('qr-modal')?.classList.add('hidden');
         document.getElementById('pomo-modal')?.classList.add('hidden');
+        document.getElementById('anticheat-modal')?.classList.add('hidden');
         return;
       }
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
@@ -4637,6 +5237,7 @@
         if (afterXp > beforeXp || afterSeen > beforeSeen) {
           state = merged;
           saveState();
+          evaluateMedals(false);
           applyTheme();
           updateTopHud();
           renderCurrentView();
