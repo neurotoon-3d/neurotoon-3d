@@ -6249,7 +6249,14 @@ sub { bottom: -0.25em; }
     }
 
     if ('serviceWorker' in navigator && /^https?:/.test(window.location.protocol)) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      const hadCtrl = Boolean(navigator.serviceWorker.controller);
+      let swReloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadCtrl && !swReloaded) { swReloaded = true; window.location.reload(); }
+      });
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+        .then((reg) => { reg.update().catch(() => {}); })
+        .catch(() => {});
     }
   }
 

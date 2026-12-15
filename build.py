@@ -803,7 +803,14 @@ def build_bundle(output_paths: list[Path], verify_only: bool = False):
     )
     pwa_sw = (
         "    if ('serviceWorker' in navigator && /^https?:/.test(window.location.protocol)) {\n"
-        "      navigator.serviceWorker.register('./sw.js').catch(() => {});\n"
+        "      const hadCtrl = Boolean(navigator.serviceWorker.controller);\n"
+        "      let swReloaded = false;\n"
+        "      navigator.serviceWorker.addEventListener('controllerchange', () => {\n"
+        "        if (hadCtrl && !swReloaded) { swReloaded = true; window.location.reload(); }\n"
+        "      });\n"
+        "      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })\n"
+        "        .then((reg) => { reg.update().catch(() => {}); })\n"
+        "        .catch(() => {});\n"
         "    }"
     )
 
