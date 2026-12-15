@@ -1765,6 +1765,78 @@ sub { bottom: -0.25em; }
   }
 }
 
+.lb-live-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--muted);
+}
+.lb-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 2px solid var(--ink);
+  background: var(--mint-soft);
+  color: var(--ink);
+  font-weight: 900;
+}
+.lb-online-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--mint);
+  border: 1.5px solid var(--ink);
+  display: inline-block;
+}
+.lb-quick-join {
+  border: var(--border);
+  border-radius: 18px;
+  background: var(--sky-soft);
+  box-shadow: var(--shadow-sm);
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lb-quick-form {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.lb-search-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.lb-advanced-details {
+  border: var(--border);
+  border-radius: 18px;
+  background: var(--card-alt);
+  padding: 12px 14px;
+}
+.lb-advanced-details summary {
+  cursor: pointer;
+  font-weight: 900;
+  font-size: 0.92rem;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.lb-advanced-details[open] summary {
+  margin-bottom: 12px;
+}
+
 .pomo-display {
   font-size: 2.8rem;
   font-weight: 900;
@@ -2415,7 +2487,7 @@ sub { bottom: -0.25em; }
     practice: { scope: 'day1', mode: 'flash', size: 15, session: null },
     labs: { activeLab: 'ap', apPhase: 0, hotspot: 'hillock', autoMode: 'sym', sleepStage: 'N3', luriaBlock: 1, expRule: 0, mnemonicSec: 'all' },
     exam: { phase: 'setup', cfgSize: 20, cfgMins: 15, cfgScope: 'all', run: null, reviewFilter: 'all' },
-    leaderboard: { sortBy: 'xp', syncing: false, lastSyncMsg: '' },
+    leaderboard: { sortBy: 'xp', query: '', syncing: false, lastSyncMsg: '', lastSyncTime: '', lastFetchMs: 0 },
     bank: { query: '', sec: 'all', filter: 'all', arch: 'all', hideAnswers: false, limit: 30 },
   };
 
@@ -2623,7 +2695,7 @@ sub { bottom: -0.25em; }
 
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
             <button id="hero-open-labs-btn" class="btn btn-sky btn-sm" type="button">🎨 Sơ Đồ &amp; Mẹo</button>
-            <button id="hero-open-lb-btn" class="btn btn-sun btn-sm" type="button">🏆 Bảng Xếp Hạng</button>
+            <button id="hero-open-lb-btn" class="btn btn-sun btn-sm" type="button">🏆 ${escHtml(getMyRankSummary())}</button>
           </div>
         </aside>
       </section>
@@ -3790,6 +3862,7 @@ sub { bottom: -0.25em; }
     } else {
       playSfx('bell');
     }
+    if (typeof pushMyScoreToGlobal === 'function') pushMyScoreToGlobal(true);
     renderCurrentView();
   }
 
@@ -4486,6 +4559,7 @@ sub { bottom: -0.25em; }
       closeAuthModal(false);
       playSfx('correct');
       showToast(`Chào mừng ${found.name} quay trở lại! ⚡`);
+      if (typeof pushMyScoreToGlobal === 'function') pushMyScoreToGlobal(true);
     });
 
     document.getElementById('auth-reg-form')?.addEventListener('submit', (e) => {
@@ -4538,6 +4612,7 @@ sub { bottom: -0.25em; }
       playSfx('victory');
       launchConfetti();
       showToast(`Tạo tài khoản ${name} thành công! 🎉`);
+      if (typeof pushMyScoreToGlobal === 'function') pushMyScoreToGlobal(true);
     });
   }
 
@@ -4897,11 +4972,16 @@ sub { bottom: -0.25em; }
     showToast('Đã tải ảnh thẻ QR (PNG)!');
   }
 
-  // ====== REMOTE RIVAL TOKENS & CLOUD ROOM LEADERBOARD ======
+  // ====== GLOBAL SHARED LEADERBOARD (TEXTDB + NTFY HYBRID) & CLOUD ROOMS ======
   const RIVALS_KEY = 'neurotoon_rivals_v1';
   const CLOUD_KEY = 'neurotoon_cloud_v1';
+  const GLOBAL_CACHE_KEY = 'neurotoon_global_cache_v1';
+  const GLOBAL_TEXTDB_URL = 'https://textdb.dev/api/data/neurotoon3d_thepixelguys_lb_9f4c2a';
+  const GLOBAL_NTFY_URL = 'https://ntfy.sh/neurotoon3d-thepixelguys-lb-9f4c2a';
+
   let rivalsMem = null;
   let cloudMem = null;
+  let globalMem = null;
 
   function loadRivals() {
     try {
@@ -4925,7 +5005,7 @@ sub { bottom: -0.25em; }
     const blank = {
       dbUrl: preset.dbUrl || '',
       room: preset.room || 'thankinh-3ngay',
-      showBots: true,
+      showBots: false,
       players: [],
       lastSync: 0,
     };
@@ -4933,7 +5013,10 @@ sub { bottom: -0.25em; }
       const raw = localStorage.getItem(CLOUD_KEY) || cloudMem;
       if (!raw) return blank;
       const parsed = JSON.parse(raw);
-      return Object.assign(blank, parsed, { players: Array.isArray(parsed.players) ? parsed.players : [] });
+      return Object.assign(blank, parsed, {
+        showBots: parsed.showBots === true,
+        players: Array.isArray(parsed.players) ? parsed.players : [],
+      });
     } catch (_) {
       return blank;
     }
@@ -4946,8 +5029,27 @@ sub { bottom: -0.25em; }
     } catch (_) {}
   }
 
+  function loadGlobalCache() {
+    try {
+      const raw = localStorage.getItem(GLOBAL_CACHE_KEY) || globalMem;
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (_) {
+      return [];
+    }
+  }
+  function saveGlobalCache(list) {
+    try {
+      const s = JSON.stringify(list);
+      globalMem = s;
+      localStorage.setItem(GLOBAL_CACHE_KEY, s);
+    } catch (_) {}
+  }
+
   let rivalsList = loadRivals();
   const cloudCfg = loadCloudCfg();
+  let globalPlayers = loadGlobalCache();
+  let lastGlobalClearedAt = 0;
 
   function toBase64Url(str) {
     const bytes = new TextEncoder().encode(str);
@@ -4978,6 +5080,7 @@ sub { bottom: -0.25em; }
       todayCount: state.todayCount || 0,
       streak: state.streak || 1,
       bestExam: state.bestExam || 0,
+      updatedAt: Date.now(),
       isMe: true,
       source: 'me',
     };
@@ -4985,7 +5088,6 @@ sub { bottom: -0.25em; }
 
   function encodeRivalToken() {
     const me = getMyPlayerProfile();
-    // Compact array: [name, avatar, xp, mastered, bestExam, streak, todayCount, username]
     const payload = [me.name.slice(0, 20), me.avatar, me.xp, me.mastered, me.bestExam || 0, me.streak, me.todayCount, me.username.slice(0, 16)];
     return toBase64Url(JSON.stringify(payload));
   }
@@ -5059,11 +5161,243 @@ sub { bottom: -0.25em; }
     return String(raw || 'thankinh-3ngay').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 32) || 'thankinh-3ngay';
   }
 
+  function parseTextdbPayload(rawText) {
+    let parsed = JSON.parse(rawText);
+    if (typeof parsed === 'string') parsed = JSON.parse(parsed);
+    if (!parsed || typeof parsed !== 'object') return { clearedAt: 0, players: {} };
+    return {
+      clearedAt: Number(parsed.clearedAt) || 0,
+      players: parsed.players && typeof parsed.players === 'object' ? parsed.players : {},
+    };
+  }
+
+  function sanitizeRemotePlayer(val, fallbackId = '') {
+    if (!val || typeof val !== 'object' || !val.name) return null;
+    const uname = String(val.username || fallbackId || 'ban').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 24) || 'ban';
+    return {
+      id: `u_${uname}`,
+      name: String(val.name).slice(0, 32),
+      username: uname,
+      avatar: AVATARS.some((a) => a.id === val.avatar) ? val.avatar : 'sparky',
+      xp: Math.max(0, Number(val.xp) || 0),
+      mastered: Math.max(0, Number(val.mastered) || 0),
+      todayCount: Math.max(0, Number(val.todayCount) || 0),
+      streak: Math.max(1, Number(val.streak) || 1),
+      bestExam: Math.max(0, Number(val.bestExam) || 0),
+      updatedAt: Number(val.updatedAt) || 0,
+      source: 'online',
+    };
+  }
+
+  function mergePlayerRecord(mapObj, rawRec, fallbackId = '') {
+    const rec = sanitizeRemotePlayer(rawRec, fallbackId);
+    if (!rec) return;
+    const key = rec.username;
+    const prev = mapObj[key];
+    if (!prev) {
+      mapObj[key] = rec;
+      return;
+    }
+    const newer = rec.updatedAt > prev.updatedAt;
+    const closeAndHigher = Math.abs(rec.updatedAt - prev.updatedAt) < 60000 && rec.xp > prev.xp;
+    if (newer || closeAndHigher) {
+      mapObj[key] = rec;
+    }
+  }
+
+  function nowClockStr() {
+    const d = new Date();
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+  }
+
+  function formatTimeAgo(ts) {
+    if (!ts) return '';
+    const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+    if (diffSec < 300) return '🟢 Vừa học';
+    if (diffSec < 3600) return `${Math.floor(diffSec / 60)}p trước`;
+    if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}g trước`;
+    return `${Math.floor(diffSec / 86400)} ngày trước`;
+  }
+
+  function updateRoadmapRankPill() {
+    const btn = document.getElementById('hero-open-lb-btn');
+    if (btn && currentView === 'roadmap') {
+      btn.textContent = `🏆 ${getMyRankSummary()}`;
+    }
+  }
+
+  async function fetchGlobalLeaderboard(silent = true) {
+    if (normalizeFirebaseUrl(cloudCfg.dbUrl)) {
+      return fetchCloudRoom(silent);
+    }
+    try {
+      ui.leaderboard.syncing = true;
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), 7000);
+      const [tdbRes, ntfyRes] = await Promise.allSettled([
+        fetch(GLOBAL_TEXTDB_URL, { cache: 'no-store', signal: ctrl.signal }),
+        fetch(`${GLOBAL_NTFY_URL}/json?poll=1&since=all`, { cache: 'no-store', signal: ctrl.signal }),
+      ]);
+      clearTimeout(tid);
+
+      const mergedMap = {};
+      let clearedAt = lastGlobalClearedAt;
+      let anySuccess = false;
+
+      if (tdbRes.status === 'fulfilled' && tdbRes.value.ok) {
+        const rawText = await tdbRes.value.text();
+        if (rawText && rawText.trim()) {
+          try {
+            const parsed = parseTextdbPayload(rawText);
+            clearedAt = Math.max(clearedAt, parsed.clearedAt || 0);
+            lastGlobalClearedAt = clearedAt;
+            Object.entries(parsed.players).forEach(([k, v]) => mergePlayerRecord(mergedMap, v, k));
+            anySuccess = true;
+          } catch (_) {}
+        }
+      }
+
+      if (ntfyRes.status === 'fulfilled' && ntfyRes.value.ok) {
+        const ndText = await ntfyRes.value.text();
+        ndText.split('\n').forEach((line) => {
+          if (!line.trim()) return;
+          try {
+            const ev = JSON.parse(line);
+            if (ev.event !== 'message' || !ev.message) return;
+            const msg = JSON.parse(ev.message);
+            const msgTs = Number(msg.updatedAt) || (Number(ev.time) ? Number(ev.time) * 1000 : 0);
+            if (clearedAt && msgTs < clearedAt) return;
+            msg.updatedAt = msgTs;
+            mergePlayerRecord(mergedMap, msg);
+          } catch (_) {}
+        });
+        anySuccess = true;
+      }
+
+      if (anySuccess) {
+        globalPlayers = Object.values(mergedMap);
+        saveGlobalCache(globalPlayers);
+        ui.leaderboard.lastSyncTime = nowClockStr();
+        ui.leaderboard.lastFetchMs = Date.now();
+        ui.leaderboard.lastSyncMsg = `BXH chung: ${globalPlayers.length} người học`;
+      } else if (!silent) {
+        showToast('Chưa tải được BXH trực tuyến, đang hiển thị bản lưu gần nhất.');
+      }
+
+      ui.leaderboard.syncing = false;
+      updateRoadmapRankPill();
+      if (currentView === 'leaderboard') {
+        const activeEl = document.activeElement;
+        if (activeEl && activeEl.id === 'lb-search-input') {
+          refreshLeaderboardListOnly();
+        } else {
+          renderCurrentView();
+        }
+      }
+      if (!silent && anySuccess) showToast(`🔄 Đã cập nhật BXH (${globalPlayers.length} người học)!`);
+      return globalPlayers;
+    } catch (_) {
+      ui.leaderboard.syncing = false;
+      if (!silent) showToast('Không thể kết nối BXH trực tuyến lúc này.');
+      return globalPlayers;
+    }
+  }
+
+  let lastPushMs = 0;
+  async function pushMyScoreToGlobal(silent = true) {
+    if (normalizeFirebaseUrl(cloudCfg.dbUrl)) {
+      return syncToCloudRoom(silent);
+    }
+    const u = getActiveUserObj();
+    if (!u) return false; // Never push anonymous Guest without name
+
+    const me = getMyPlayerProfile();
+    const compact = {
+      id: me.id,
+      name: me.name,
+      username: me.username,
+      avatar: me.avatar,
+      xp: me.xp,
+      mastered: me.mastered,
+      todayCount: me.todayCount,
+      streak: me.streak,
+      bestExam: me.bestExam || 0,
+      updatedAt: Date.now(),
+    };
+    lastPushMs = Date.now();
+
+    try {
+      ui.leaderboard.syncing = true;
+      // 1) Broadcast immediately on append-only ntfy channel (zero write contention)
+      await fetch(GLOBAL_NTFY_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify(compact),
+      }).catch(() => {});
+
+      // 2) Read-Merge-Write persistent JSON snapshot on textdb.dev
+      const mergedMap = {};
+      let clearedAt = lastGlobalClearedAt;
+      try {
+        const gRes = await fetch(GLOBAL_TEXTDB_URL, { cache: 'no-store' });
+        if (gRes.ok) {
+          const rawText = await gRes.text();
+          if (rawText && rawText.trim()) {
+            const parsed = parseTextdbPayload(rawText);
+            clearedAt = Math.max(clearedAt, parsed.clearedAt || 0);
+            Object.entries(parsed.players).forEach(([k, v]) => mergePlayerRecord(mergedMap, v, k));
+          }
+        }
+      } catch (_) {}
+
+      // Also keep any newer cached ntfy/global players above clearedAt
+      (globalPlayers || []).forEach((gp) => {
+        if (!clearedAt || (gp.updatedAt || 0) >= clearedAt) {
+          mergePlayerRecord(mergedMap, gp);
+        }
+      });
+      mergePlayerRecord(mergedMap, compact);
+
+      const snapshot = { v: 1, app: 'neurotoon-3d', clearedAt: clearedAt || Date.now(), players: mergedMap };
+      await fetch(GLOBAL_TEXTDB_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify(snapshot),
+      });
+
+      globalPlayers = Object.values(mergedMap);
+      saveGlobalCache(globalPlayers);
+      ui.leaderboard.lastSyncTime = nowClockStr();
+      ui.leaderboard.lastFetchMs = Date.now();
+      ui.leaderboard.syncing = false;
+      updateRoadmapRankPill();
+      if (currentView === 'leaderboard') {
+        const activeEl = document.activeElement;
+        if (activeEl && activeEl.id === 'lb-search-input') {
+          refreshLeaderboardListOnly();
+        } else {
+          renderCurrentView();
+        }
+      }
+      if (!silent) showToast('🚀 Đã đồng bộ điểm của bạn lên BXH chung!');
+      return true;
+    } catch (_) {
+      ui.leaderboard.syncing = false;
+      if (!silent) showToast('Lỗi đồng bộ điểm lên BXH chung.');
+      return false;
+    }
+  }
+
   let cloudSyncTimer = null;
   function scheduleCloudSync() {
-    if (!cloudCfg.dbUrl) return;
     clearTimeout(cloudSyncTimer);
-    cloudSyncTimer = setTimeout(() => { syncToCloudRoom(true); }, 1800);
+    if (normalizeFirebaseUrl(cloudCfg.dbUrl)) {
+      cloudSyncTimer = setTimeout(() => { syncToCloudRoom(true); }, 1800);
+      return;
+    }
+    if (!getActiveUserObj()) return;
+    const waitMs = Math.max(2500, 5000 - (Date.now() - lastPushMs));
+    cloudSyncTimer = setTimeout(() => { pushMyScoreToGlobal(true); }, waitMs);
   }
 
   async function syncToCloudRoom(silent = false) {
@@ -5126,28 +5460,18 @@ sub { bottom: -0.25em; }
       const list = [];
       if (obj && typeof obj === 'object') {
         Object.entries(obj).forEach(([k, val]) => {
-          if (!val || typeof val !== 'object' || !val.name) return;
-          list.push({
-            id: k,
-            name: String(val.name).slice(0, 32),
-            username: String(val.username || k).slice(0, 20),
-            avatar: AVATARS.some((a) => a.id === val.avatar) ? val.avatar : 'sparky',
-            xp: Number(val.xp) || 0,
-            mastered: Number(val.mastered) || 0,
-            todayCount: Number(val.todayCount) || 0,
-            streak: Number(val.streak) || 1,
-            bestExam: Number(val.bestExam) || 0,
-            source: 'online',
-            updatedAt: Number(val.updatedAt) || 0,
-          });
+          const rec = sanitizeRemotePlayer(val, k);
+          if (rec) list.push(rec);
         });
       }
       cloudCfg.players = list;
       cloudCfg.lastSync = Date.now();
       saveCloudCfg(cloudCfg);
       ui.leaderboard.syncing = false;
-      ui.leaderboard.lastSyncMsg = `Đã đồng bộ ${list.length} thành viên phòng "${room}"`;
-      if (!silent) showToast(ui.leaderboard.lastSyncMsg);
+      ui.leaderboard.lastSyncTime = nowClockStr();
+      ui.leaderboard.lastSyncMsg = `Phòng "${room}": ${list.length} thành viên`;
+      if (!silent) showToast(`Đã đồng bộ ${ui.leaderboard.lastSyncMsg}`);
+      updateRoadmapRankPill();
       if (currentView === 'leaderboard') renderCurrentView();
       return list;
     } catch (err) {
@@ -5160,10 +5484,10 @@ sub { bottom: -0.25em; }
   }
 
   const BENCHMARK_BOTS = [
-    { id: 'bot_d1', name: 'Bé Nơ-ron (Mốc Ngày 1)', username: 'moc_ngay1', avatar: 'sparky', xp: 180, mastered: 45, todayCount: 25, streak: 1, bestExam: 6.5, source: 'bot' },
-    { id: 'bot_d2', name: 'Cáo Luria (Mốc Ngày 2)', username: 'moc_ngay2', avatar: 'fox', xp: 380, mastered: 130, todayCount: 40, streak: 2, bestExam: 7.5, source: 'bot' },
-    { id: 'bot_d3', name: 'Cú Đêm REM (Mốc Ngày 3)', username: 'moc_ngay3', avatar: 'owl', xp: 580, mastered: 240, todayCount: 55, streak: 3, bestExam: 8.5, source: 'bot' },
-    { id: 'bot_pro', name: 'Thủ Khoa Synapse', username: 'thu_khoa', avatar: 'cat', xp: 850, mastered: 360, todayCount: 70, streak: 3, bestExam: 9.5, source: 'bot' },
+    { id: 'bot_d1', name: 'Bé Nơ-ron (Mốc Ngày 1)', username: 'moc_ngay1', avatar: 'sparky', xp: 180, mastered: 45, todayCount: 25, streak: 1, bestExam: 6.5, source: 'bot', updatedAt: 0 },
+    { id: 'bot_d2', name: 'Cáo Luria (Mốc Ngày 2)', username: 'moc_ngay2', avatar: 'fox', xp: 380, mastered: 130, todayCount: 40, streak: 2, bestExam: 7.5, source: 'bot', updatedAt: 0 },
+    { id: 'bot_d3', name: 'Cú Đêm REM (Mốc Ngày 3)', username: 'moc_ngay3', avatar: 'owl', xp: 580, mastered: 240, todayCount: 55, streak: 3, bestExam: 8.5, source: 'bot', updatedAt: 0 },
+    { id: 'bot_pro', name: 'Thủ Khoa Synapse', username: 'thu_khoa', avatar: 'cat', xp: 850, mastered: 360, todayCount: 70, streak: 3, bestExam: 9.5, source: 'bot', updatedAt: 0 },
   ];
 
   function buildLeaderboardEntries() {
@@ -5188,21 +5512,38 @@ sub { bottom: -0.25em; }
         todayCount: st.todayCount || 0,
         streak: st.streak || 1,
         bestExam: st.bestExam || 0,
+        updatedAt: 0,
         isMe: false,
         source: 'local',
       });
     });
 
-    // Cloud Room players
-    (cloudCfg.players || []).forEach((cp) => {
-      if (cp.id === me.id || cp.username === me.username) return;
-      map.set(`cloud_${cp.id}`, Object.assign({}, cp, { isMe: false, source: 'online' }));
+    // Global Online Players (or Private Firebase Room if configured)
+    const remoteSource = normalizeFirebaseUrl(cloudCfg.dbUrl) ? (cloudCfg.players || []) : (globalPlayers || []);
+    remoteSource.forEach((rp) => {
+      if (rp.username === me.username && me.id !== 'guest_self') {
+        // Keep whichever score is fresher/higher for myself
+        if (rp.xp > me.xp) me.xp = rp.xp;
+        return;
+      }
+      const key = `u_${rp.username}`;
+      if (map.has(key)) {
+        const existing = map.get(key);
+        if (rp.xp > existing.xp || (rp.updatedAt || 0) > (existing.updatedAt || 0)) {
+          map.set(key, Object.assign({}, rp, { isMe: false, source: 'online' }));
+        }
+      } else {
+        map.set(key, Object.assign({}, rp, { isMe: false, source: 'online' }));
+      }
     });
 
     // Imported remote rivals via QR/link
     (rivalsList || []).forEach((rv) => {
       if (rv.username === me.username && me.id !== 'guest_self') return;
-      map.set(rv.id, Object.assign({}, rv, { isMe: false, source: 'rival' }));
+      const key = `u_${rv.username}`;
+      if (!map.has(key)) {
+        map.set(key, Object.assign({}, rv, { isMe: false, source: 'rival' }));
+      }
     });
 
     // Optional 3-day benchmark pace-makers
@@ -5217,7 +5558,71 @@ sub { bottom: -0.25em; }
       if (sortBy === 'exam') return (b.bestExam - a.bestExam) || (b.xp - a.xp);
       return (b.xp - a.xp) || (b.mastered - a.mastered);
     });
+    entries.forEach((e, idx) => { e.rank = idx + 1; });
     return entries;
+  }
+
+  function getMyRankSummary() {
+    const entries = buildLeaderboardEntries();
+    const me = entries.find((e) => e.isMe);
+    if (!me || entries.length <= 1) return 'Bảng Xếp Hạng';
+    return `Hạng #${me.rank}/${entries.length}`;
+  }
+
+  function formatLbMetric(e, sortBy) {
+    if (sortBy === 'today') return `${e.todayCount} lượt`;
+    if (sortBy === 'exam') return e.bestExam ? `${e.bestExam}/10` : '0/10';
+    return `${e.xp} XP`;
+  }
+
+  function renderLeaderboardRowsHtml(entries) {
+    const sortBy = ui.leaderboard.sortBy;
+    const qNorm = stripVi(ui.leaderboard.query.trim());
+    const filtered = qNorm
+      ? entries.filter((e) => stripVi(`${e.name} ${e.username}`).includes(qNorm))
+      : entries;
+
+    if (!filtered.length) {
+      return '<div class="comic-card" style="text-align:center;">Không tìm thấy người học nào khớp tên vừa gõ!</div>';
+    }
+
+    const badgeFor = (src, isMe) => {
+      if (isMe) return '<span class="pill-tag" style="background:var(--coral);color:#FFF;font-size:0.68rem;">Bạn</span>';
+      if (src === 'online') return '<span class="pill-tag" style="background:var(--mint);color:#FFF;font-size:0.68rem;">🌐 Trực tuyến</span>';
+      if (src === 'rival') return '<span class="pill-tag" style="background:var(--sky);color:#1E1B2E;font-size:0.68rem;">⚔️ Thách đấu</span>';
+      if (src === 'local') return '<span class="pill-tag" style="font-size:0.68rem;">💻 Trên máy</span>';
+      return '<span class="pill-tag" style="background:var(--violet-soft);font-size:0.68rem;">🤖 Mốc 3 ngày</span>';
+    };
+
+    return filtered.map((e) => {
+      const ago = formatTimeAgo(e.updatedAt);
+      const pct = Math.round((e.mastered / DATA.total) * 100);
+      return `
+        <article class="lb-row ${e.isMe ? 'is-me' : ''}">
+          <div class="lb-rank-num">#${e.rank}</div>
+          <div class="lb-ava">${avatarSvg(e.avatar, 32)}</div>
+          <div class="lb-info">
+            <div class="lb-name-row">
+              <span class="lb-name">${escHtml(e.name)}</span>
+              ${badgeFor(e.source, e.isMe)}
+              ${ago ? `<span style="font-size:0.7rem;font-weight:800;color:var(--muted);">${escHtml(ago)}</span>` : ''}
+            </div>
+            <div class="lb-sub">@${escHtml(e.username)} • Thuộc ${e.mastered}/${DATA.total} (${pct}%) • 🔥 ${e.streak} ngày</div>
+          </div>
+          <div class="lb-score-col">
+            <div class="lb-score-val">${formatLbMetric(e, sortBy)}</div>
+            <div class="lb-score-sub">${e.bestExam ? `Thi: ${e.bestExam}/10` : `${e.todayCount} lượt nay`}</div>
+          </div>
+        </article>`;
+    }).join('');
+  }
+
+  function refreshLeaderboardListOnly() {
+    const wrap = document.getElementById('lb-list-wrap');
+    if (wrap) {
+      const entries = buildLeaderboardEntries();
+      wrap.innerHTML = renderLeaderboardRowsHtml(entries);
+    }
   }
 
   function renderLeaderboard() {
@@ -5226,23 +5631,21 @@ sub { bottom: -0.25em; }
     const me = entries[meIdx];
     const above = meIdx > 0 ? entries[meIdx - 1] : null;
     const sortBy = ui.leaderboard.sortBy;
+    const isPrivateCloud = Boolean(normalizeFirebaseUrl(cloudCfg.dbUrl));
+    const hasAccount = Boolean(getActiveUserObj());
 
-    const metricLabel = (e) => {
-      if (sortBy === 'today') return `${e.todayCount} lượt`;
-      if (sortBy === 'exam') return e.bestExam ? `${e.bestExam}/10` : '0/10';
-      return `${e.xp} XP`;
-    };
-
-    let chaseText = `🏆 Bạn đang giữ <strong>HẠNG #1</strong> tuyệt đối! Tiếp tục giữ vững phong độ nhé!`;
-    if (above && me) {
+    let chaseText = `🏆 Bạn đang giữ <strong>HẠNG #1 / ${entries.length}</strong>! Tiếp tục giữ vững phong độ nhé!`;
+    if (!hasAccount && entries.length > 1) {
+      chaseText = `Bạn đang tạm xếp <strong>Hạng #${meIdx + 1}/${entries.length}</strong> (Chế độ Khách) — đặt tên ngay bên dưới để mọi người cùng thấy hạng của bạn!`;
+    } else if (above && me) {
       if (sortBy === 'today') {
         const diff = Math.max(1, (above.todayCount - me.todayCount) + 1);
-        chaseText = `Bạn đang <strong>Hạng #${meIdx + 1}/${entries.length}</strong> — chỉ cần làm thêm <strong>${diff} lượt hôm nay</strong> là vượt qua <strong>${escHtml(above.name)}</strong>!`;
+        chaseText = `Hạng của bạn: <strong>#${meIdx + 1} / ${entries.length} người học</strong> — thêm <strong>${diff} lượt hôm nay</strong> để vượt mặt <strong>${escHtml(above.name)} (#${above.rank})</strong>!`;
       } else if (sortBy === 'exam') {
-        chaseText = `Bạn đang <strong>Hạng #${meIdx + 1}/${entries.length}</strong> — thi thử vượt mốc <strong>${above.bestExam}/10</strong> của <strong>${escHtml(above.name)}</strong> ngay!`;
+        chaseText = `Hạng của bạn: <strong>#${meIdx + 1} / ${entries.length} người học</strong> — thi thử vượt mốc <strong>${above.bestExam}/10</strong> của <strong>${escHtml(above.name)} (#${above.rank})</strong>!`;
       } else {
         const diff = Math.max(1, (above.xp - me.xp) + 1);
-        chaseText = `Bạn đang <strong>Hạng #${meIdx + 1}/${entries.length}</strong> — chỉ cần thêm <strong>${diff} XP</strong> (~${Math.ceil(diff / 12)} câu) là vượt mặt <strong>${escHtml(above.name)}</strong>!`;
+        chaseText = `Hạng của bạn: <strong>#${meIdx + 1} / ${entries.length} người học</strong> — chỉ cần thêm <strong>${diff} XP</strong> (~${Math.ceil(diff / 12)} câu) để vượt <strong>${escHtml(above.name)} (#${above.rank})</strong>!`;
       }
     }
 
@@ -5256,44 +5659,37 @@ sub { bottom: -0.25em; }
           <div class="podium-medal">${medal}</div>
           <div>${avatarSvg(entry.avatar, cls === 'podium-1' ? 52 : 42)}</div>
           <div class="podium-name">${escHtml(entry.name)}${entry.isMe ? ' (Bạn)' : ''}</div>
-          <div class="podium-score">${metricLabel(entry)}</div>
+          <div class="podium-score">${formatLbMetric(entry, sortBy)}</div>
           <span class="pill-tag" style="font-size:0.68rem;">${Math.round((entry.mastered / DATA.total) * 100)}% thuộc</span>
         </div>`;
     };
 
-    const badgeFor = (src, isMe) => {
-      if (isMe) return '<span class="pill-tag" style="background:var(--coral);color:#FFF;font-size:0.68rem;">Bạn</span>';
-      if (src === 'online') return '<span class="pill-tag" style="background:var(--mint);color:#FFF;font-size:0.68rem;">🌐 Online</span>';
-      if (src === 'rival') return '<span class="pill-tag" style="background:var(--sky);color:#1E1B2E;font-size:0.68rem;">⚔️ Thách đấu</span>';
-      if (src === 'local') return '<span class="pill-tag" style="font-size:0.68rem;">💻 Trên máy</span>';
-      return '<span class="pill-tag" style="background:var(--violet-soft);font-size:0.68rem;">🤖 Mốc 3 ngày</span>';
-    };
-
-    const rowsHtml = entries.map((e, i) => `
-      <article class="lb-row ${e.isMe ? 'is-me' : ''}">
-        <div class="lb-rank-num">#${i + 1}</div>
-        <div class="lb-ava">${avatarSvg(e.avatar, 32)}</div>
-        <div class="lb-info">
-          <div class="lb-name-row">
-            <span class="lb-name">${escHtml(e.name)}</span>
-            ${badgeFor(e.source, e.isMe)}
-          </div>
-          <div class="lb-sub">@${escHtml(e.username)} • Thuộc ${e.mastered}/${DATA.total} câu • 🔥 ${e.streak} ngày</div>
-        </div>
-        <div class="lb-score-col">
-          <div class="lb-score-val">${metricLabel(e)}</div>
-          <div class="lb-score-sub">${e.bestExam ? `Thi: ${e.bestExam}/10` : `${e.todayCount} lượt nay`}</div>
-        </div>
-      </article>
-    `).join('');
-
-    const isCloudOn = Boolean(normalizeFirebaseUrl(cloudCfg.dbUrl));
-
     return `
       <div class="section-heading" style="margin-top:0;">
-        <h2>🏆 Bảng Xếp Hạng Đua Top 3 Ngày</h2>
-        <span class="pill-tag">${isCloudOn ? '🟢 Phòng Online đang bật' : '⚔️ Chế độ Thách đấu & Cục bộ'}</span>
+        <h2>🏆 Bảng Xếp Hạng Chung (Đua Top Thực Tế)</h2>
+        <button id="lb-refresh-btn" class="btn btn-sm btn-soft" type="button">
+          ${ui.leaderboard.syncing ? '⏳ Đang tải...' : '🔄 Làm mới'}
+        </button>
       </div>
+
+      <div class="lb-live-bar">
+        <span class="lb-live-pill">
+          <span class="lb-online-dot"></span>
+          ${isPrivateCloud ? `Phòng riêng: ${escHtml(cloudCfg.room)}` : 'BXH Trực Tuyến Toàn Web'}
+          • ${entries.length} người
+        </span>
+        <span>${ui.leaderboard.lastSyncTime ? `Cập nhật lúc ${escHtml(ui.leaderboard.lastSyncTime)} (tự làm mới 15s)` : 'Đang đồng bộ danh sách...'}</span>
+      </div>
+
+      ${!hasAccount ? `
+        <div class="lb-quick-join">
+          <div style="font-size:0.9rem;font-weight:900;">✨ Đặt tên hiển thị để ghi danh lên Bảng Xếp Hạng chung cùng mọi người!</div>
+          <form id="lb-quick-form" class="lb-quick-form">
+            <input id="lb-quick-name" class="field-input" style="flex:1;min-width:170px;" placeholder="Nhập tên hoặc biệt danh của bạn..." required />
+            <button class="btn btn-primary btn-sm" type="submit">🚀 Lên BXH ngay</button>
+            <button id="lb-quick-login-btn" class="btn btn-soft btn-sm" type="button">🔑 Đăng nhập</button>
+          </form>
+        </div>` : ''}
 
       <div class="rank-chase-banner">
         <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
@@ -5316,58 +5712,97 @@ sub { bottom: -0.25em; }
           <button class="chip-toggle lb-sort-btn ${sortBy === 'exam' ? 'active' : ''}" data-sort="exam" type="button">🎯 Điểm Thi thử</button>
         </div>
         <button id="lb-bots-toggle" class="btn btn-sm btn-soft" type="button">
-          ${cloudCfg.showBots ? '🤖 Đang hiện Mốc 3 Ngày (Ẩn)' : '🤖 Hiện Bot Mốc 3 Ngày'}
+          ${cloudCfg.showBots ? '🤖 Ẩn Bot Mốc 3 Ngày' : '🤖 So với Mốc 3 Ngày'}
         </button>
       </div>
 
-      <div class="lb-list">${rowsHtml}</div>
-
-      <div class="cloud-grid">
-        <section class="comic-card">
-          <h3 style="font-size:1.02rem;font-weight:900;">⚔️ Đua Top Từ Xa (Không Cần Server)</h3>
-          <p style="font-size:0.82rem;color:var(--muted);font-weight:700;margin:6px 0 10px;">
-            Gửi mã QR hoặc đường link thách đấu cho bạn bè. Khi họ quét/mở link (hoặc dán vào ô dưới), tên và điểm XP của hai bạn tự động vào BXH của nhau!
-          </p>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-            <button id="lb-share-rival-qr" class="btn btn-sun btn-sm" type="button">📲 Tạo QR Thách đấu của tôi</button>
-            ${rivalsList.length > 0 ? `<button id="lb-clear-rivals" class="btn btn-soft btn-sm" type="button">🗑️ Xóa đối thủ (${rivalsList.length})</button>` : ''}
-          </div>
-          <form id="lb-import-form" style="display:flex;gap:7px;flex-wrap:wrap;">
-            <input id="lb-import-input" class="field-input" style="flex:1;min-width:170px;" placeholder="Dán link hoặc mã thách đấu bạn bè..." />
-            <button class="btn btn-mint btn-sm" type="submit">➕ Thêm</button>
-          </form>
-        </section>
-
-        <section class="comic-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-            <h3 style="font-size:1.02rem;font-weight:900;">🌐 Phòng Đấu Online Real-time (Cả Lớp)</h3>
-            <span class="pill-tag" style="background:${isCloudOn ? 'var(--mint)' : 'var(--paper-alt)'};color:${isCloudOn ? '#FFF' : 'var(--ink)'};">
-              ${isCloudOn ? '🟢 Đã kết nối' : '⚪ Chưa kết nối'}
-            </span>
-          </div>
-          <p style="font-size:0.81rem;color:var(--muted);font-weight:700;margin:6px 0 10px;">
-            Dán link <strong>Firebase Realtime Database</strong> miễn phí để điểm XP của mọi người ở xa tự đồng bộ tức thì vào cùng một phòng!
-          </p>
-          <form id="lb-cloud-form" style="display:grid;gap:8px;">
-            <input id="lb-db-input" class="field-input" value="${escHtml(cloudCfg.dbUrl)}" placeholder="https://ten-project-default-rtdb.firebaseio.com" />
-            <div style="display:flex;gap:7px;flex-wrap:wrap;">
-              <input id="lb-room-input" class="field-input" style="flex:1;min-width:130px;" value="${escHtml(cloudCfg.room)}" placeholder="Mã phòng (VD: thankinh-k68)" />
-              <button class="btn btn-primary btn-sm" type="submit">${ui.leaderboard.syncing ? '⏳ Đang nối...' : '🔄 Kết nối & Đồng bộ'}</button>
-            </div>
-          </form>
-          ${isCloudOn ? `
-            <div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:9px;">
-              <button id="lb-invite-room-qr" class="btn btn-sky btn-sm" type="button">📲 QR Mời cả lớp vào phòng</button>
-              <button id="lb-disconnect-cloud" class="btn btn-soft btn-sm" type="button">Ngắt kết nối</button>
-            </div>` : ''}
-          ${ui.leaderboard.lastSyncMsg ? `<div style="font-size:0.76rem;font-weight:800;color:var(--muted);margin-top:7px;">${escHtml(ui.leaderboard.lastSyncMsg)}</div>` : ''}
-        </section>
+      <div class="lb-search-row">
+        <input id="lb-search-input" class="search-input" style="flex:1;min-width:200px;" type="search"
+               placeholder="🔍 Tìm tên bạn bè để xem họ đang ở hạng mấy..." value="${escHtml(ui.leaderboard.query)}" />
       </div>
+
+      <div id="lb-list-wrap" class="lb-list">${renderLeaderboardRowsHtml(entries)}</div>
+
+      <details class="lb-advanced-details">
+        <summary>⚙️ Tùy chọn nâng cao: Thách đấu QR &amp; Tạo phòng lớp riêng (Firebase) ▾</summary>
+        <div class="cloud-grid">
+          <section class="comic-card">
+            <h3 style="font-size:1rem;font-weight:900;">⚔️ Chia sẻ QR Khoe Hạng &amp; Thách đấu</h3>
+            <p style="font-size:0.81rem;color:var(--muted);font-weight:700;margin:6px 0 10px;">
+              Gửi mã QR hoặc link cá nhân để bạn bè quét vào web và đua điểm trực tiếp cùng bạn.
+            </p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+              <button id="lb-share-rival-qr" class="btn btn-sun btn-sm" type="button">📲 Tạo QR Thách đấu</button>
+              ${rivalsList.length > 0 ? `<button id="lb-clear-rivals" class="btn btn-soft btn-sm" type="button">🗑️ Xóa đối thủ (${rivalsList.length})</button>` : ''}
+            </div>
+            <form id="lb-import-form" style="display:flex;gap:7px;flex-wrap:wrap;">
+              <input id="lb-import-input" class="field-input" style="flex:1;min-width:170px;" placeholder="Dán link hoặc mã thách đấu..." />
+              <button class="btn btn-mint btn-sm" type="submit">➕ Thêm</button>
+            </form>
+          </section>
+
+          <section class="comic-card">
+            <h3 style="font-size:1rem;font-weight:900;">🌐 Phòng Lớp Riêng (Firebase Realtime DB)</h3>
+            <p style="font-size:0.81rem;color:var(--muted);font-weight:700;margin:6px 0 10px;">
+              Mặc định app đã đồng bộ lên BXH chung toàn web. Nếu muốn tách phòng riêng chỉ cho 1 lớp, dán URL Firebase vào đây:
+            </p>
+            <form id="lb-cloud-form" style="display:grid;gap:8px;">
+              <input id="lb-db-input" class="field-input" value="${escHtml(cloudCfg.dbUrl)}" placeholder="https://ten-project-default-rtdb.firebaseio.com" />
+              <div style="display:flex;gap:7px;flex-wrap:wrap;">
+                <input id="lb-room-input" class="field-input" style="flex:1;min-width:130px;" value="${escHtml(cloudCfg.room)}" placeholder="Mã phòng (VD: thankinh-k68)" />
+                <button class="btn btn-primary btn-sm" type="submit">🔄 Nối phòng riêng</button>
+              </div>
+            </form>
+            ${isPrivateCloud ? `
+              <div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:9px;">
+                <button id="lb-invite-room-qr" class="btn btn-sky btn-sm" type="button">📲 QR Mời cả lớp</button>
+                <button id="lb-disconnect-cloud" class="btn btn-soft btn-sm" type="button">Quay về BXH chung</button>
+              </div>` : ''}
+          </section>
+        </div>
+      </details>
     `;
   }
 
   function bindLeaderboardEvents() {
+    document.getElementById('lb-refresh-btn')?.addEventListener('click', () => {
+      fetchGlobalLeaderboard(false);
+    });
     document.getElementById('lb-grind-btn')?.addEventListener('click', () => switchView('practice'));
+    document.getElementById('lb-quick-login-btn')?.addEventListener('click', () => openAuthModal('login'));
+    document.getElementById('lb-quick-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = (document.getElementById('lb-quick-name')?.value || '').trim();
+      if (!name) return;
+      const slug = stripVi(name).replace(/[^a-z0-9]/g, '').slice(0, 12) || 'user';
+      let uname = `${slug}${Math.floor(10 + Math.random() * 89)}`;
+      while (auth.users[uname]) uname = `${slug}${Math.floor(100 + Math.random() * 899)}`;
+      const cloned = JSON.parse(JSON.stringify(state));
+      auth.users[uname] = {
+        username: uname,
+        name,
+        passHash: hashPass(uname, 'neuro123'),
+        avatar: AVATARS[Math.floor(Math.random() * AVATARS.length)].id,
+        goal: 'Thủ khoa ≥ 9.5',
+        createdAt: Date.now(),
+      };
+      auth.currentUser = uname;
+      auth.guestDismissed = true;
+      saveAuth();
+      state = cloned;
+      saveState();
+      updateTopHud();
+      updateAuthHud();
+      playSfx('victory');
+      launchConfetti();
+      pushMyScoreToGlobal(false);
+      renderCurrentView();
+    });
+
+    document.getElementById('lb-search-input')?.addEventListener('input', (e) => {
+      ui.leaderboard.query = e.target.value;
+      refreshLeaderboardListOnly();
+    });
     document.querySelectorAll('.lb-sort-btn').forEach((b) => {
       b.addEventListener('click', () => {
         ui.leaderboard.sortBy = b.dataset.sort;
@@ -5421,10 +5856,19 @@ sub { bottom: -0.25em; }
     document.getElementById('lb-disconnect-cloud')?.addEventListener('click', () => {
       cloudCfg.dbUrl = '';
       cloudCfg.players = [];
-      ui.leaderboard.lastSyncMsg = 'Đã ngắt kết nối phòng online.';
+      ui.leaderboard.lastSyncMsg = 'Đã quay về Bảng Xếp Hạng chung toàn web.';
       saveCloudCfg(cloudCfg);
-      renderCurrentView();
+      fetchGlobalLeaderboard(false);
     });
+
+    // Fetch immediately if stale (>8s) and auto-refresh every 15s while on Leaderboard tab
+    if (Date.now() - (ui.leaderboard.lastFetchMs || 0) > 8000) {
+      fetchGlobalLeaderboard(true);
+    }
+    const pollId = setInterval(() => {
+      if (currentView === 'leaderboard') fetchGlobalLeaderboard(true);
+    }, 15000);
+    activeCleanup = () => clearInterval(pollId);
   }
 
   // ====== QR SHARE MODAL ======
@@ -5736,9 +6180,7 @@ sub { bottom: -0.25em; }
     });
 
     renderCurrentView();
-    if (normalizeFirebaseUrl(cloudCfg.dbUrl)) {
-      fetchCloudRoom(true);
-    }
+    fetchGlobalLeaderboard(true);
 
     // Auto-show welcoming Login modal on very first visit if not signed in
     if (!auth.currentUser && !auth.guestDismissed) {

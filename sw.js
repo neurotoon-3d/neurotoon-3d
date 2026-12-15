@@ -1,4 +1,4 @@
-const CACHE_NAME = 'neurotoon-3d-v1';
+const CACHE_NAME = 'neurotoon-3d-v2';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -26,8 +26,8 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  // Never intercept external cloud sync APIs (Firebase / Supabase)
-  if (url.origin !== self.location.origin || /firebaseio\.com|firebasedatabase\.app|supabase\.co/i.test(url.hostname)) {
+  // Never intercept external cloud sync APIs (Firebase / Supabase / textdb.dev / ntfy.sh)
+  if (url.origin !== self.location.origin || /firebaseio\.com|firebasedatabase\.app|supabase\.co|textdb\.dev|ntfy\.sh/i.test(url.hostname)) {
     return;
   }
 
