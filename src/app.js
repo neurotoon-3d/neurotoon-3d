@@ -2972,12 +2972,11 @@
     showToast('Đã tải ảnh thẻ QR (PNG)!');
   }
 
-  // ====== GLOBAL SHARED LEADERBOARD (TEXTDB + NTFY HYBRID) & CLOUD ROOMS ======
+  // ====== GLOBAL SHARED LEADERBOARD (ZERO-CORS NTFY + GOSSIP SNAPSHOTS) & CLOUD ROOMS ======
   const RIVALS_KEY = 'neurotoon_rivals_v1';
   const CLOUD_KEY = 'neurotoon_cloud_v1';
   const GLOBAL_CACHE_KEY = 'neurotoon_global_cache_v1';
-  const GLOBAL_TEXTDB_URL = 'https://textdb.dev/api/data/neurotoon3d_thepixelguys_lb_9f4c2a';
-  const GLOBAL_NTFY_URL = 'https://ntfy.sh/neurotoon3d-thepixelguys-lb-9f4c2a';
+  const GLOBAL_NTFY_URL = 'https://ntfy.sh/neurotoon3d-global-v2-9f4c2a';
 
   let rivalsMem = null;
   let cloudMem = null;
@@ -3050,6 +3049,7 @@
   const cloudCfg = loadCloudCfg();
   let globalPlayers = loadGlobalCache();
   let lastGlobalClearedAt = 0;
+  let lastSnapPushMs = 0;
 
   function toBase64Url(str) {
     const bytes = new TextEncoder().encode(str);
@@ -3161,16 +3161,6 @@
     return String(raw || 'thankinh-3ngay').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 32) || 'thankinh-3ngay';
   }
 
-  function parseTextdbPayload(rawText) {
-    let parsed = JSON.parse(rawText);
-    if (typeof parsed === 'string') parsed = JSON.parse(parsed);
-    if (!parsed || typeof parsed !== 'object') return { clearedAt: 0, players: {} };
-    return {
-      clearedAt: Number(parsed.clearedAt) || 0,
-      players: parsed.players && typeof parsed.players === 'object' ? parsed.players : {},
-    };
-  }
-
   function sanitizeRemotePlayer(val, fallbackId = '') {
     if (!val || typeof val !== 'object' || !val.name) return null;
     const uname = String(val.username || fallbackId || 'ban').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 24) || 'ban';
@@ -3226,6 +3216,37 @@
     }
   }
 
+  function postGossipSnapshot(playersList) {
+    lastSnapPushMs = Date.now();
+    const sorted = [...playersList].sort((a, b) => (b.xp - a.xp) || (b.updatedAt - a.updatedAt)).slice(0, 40);
+    const buildSnap = (slice) => {
+      const pMap = {};
+      slice.forEach((p) => {
+        pMap[p.username] = [
+          String(p.name || 'Bạn học').slice(0, 24),
+          p.avatar || 'sparky',
+          p.xp || 0,
+          p.mastered || 0,
+          p.todayCount || 0,
+          p.streak || 1,
+          p.bestExam || 0,
+          p.updatedAt || Date.now(),
+        ];
+      });
+      return JSON.stringify({ t: 'snap', ts: Date.now(), p: pMap });
+    };
+    let bodyStr = buildSnap(sorted);
+    while (sorted.length > 1 && bodyStr.length > 3400) {
+      sorted.pop();
+      bodyStr = buildSnap(sorted);
+    }
+    fetch(GLOBAL_NTFY_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body: bodyStr,
+    }).catch(() => {});
+  }
+
   async function fetchGlobalLeaderboard(silent = true) {
     if (normalizeFirebaseUrl(cloudCfg.dbUrl)) {
       return fetchCloudRoom(silent);
@@ -3233,57 +3254,96 @@
     try {
       ui.leaderboard.syncing = true;
       const ctrl = new AbortController();
-      const tid = setTimeout(() => ctrl.abort(), 7000);
-      const [tdbRes, ntfyRes] = await Promise.allSettled([
-        fetch(GLOBAL_TEXTDB_URL, { cache: 'no-store', signal: ctrl.signal }),
-        fetch(`${GLOBAL_NTFY_URL}/json?poll=1&since=all`, { cache: 'no-store', signal: ctrl.signal }),
-      ]);
+      const tid = setTimeout(() => ctrl.abort(), 6000);
+      const url = `${GLOBAL_NTFY_URL}/json?poll=1&since=all&_=${Date.now()}`;
+      const res = await fetch(url, { signal: ctrl.signal });
       clearTimeout(tid);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+      const ndText = await res.text();
+      const parsedEvents = [];
+      let clearedAt = lastGlobalClearedAt;
+
+      ndText.split('\n').forEach((line) => {
+        if (!line.trim()) return;
+        try {
+          const ev = JSON.parse(line);
+          if (ev.event !== 'message' || !ev.message) return;
+          const msg = JSON.parse(ev.message);
+          const evMs = Number(ev.time) ? Number(ev.time) * 1000 : Date.now();
+          if (msg && msg.t === 'reset' && msg.clearedAt) {
+            clearedAt = Math.max(clearedAt, Number(msg.clearedAt) || 0);
+          } else {
+            parsedEvents.push({ msg, evMs });
+          }
+        } catch (_) {}
+      });
+      lastGlobalClearedAt = clearedAt;
 
       const mergedMap = {};
-      let clearedAt = lastGlobalClearedAt;
-      let anySuccess = false;
+      const ntfyUsernames = new Set();
+      let latestSnapTs = 0;
 
-      if (tdbRes.status === 'fulfilled' && tdbRes.value.ok) {
-        const rawText = await tdbRes.value.text();
-        if (rawText && rawText.trim()) {
-          try {
-            const parsed = parseTextdbPayload(rawText);
-            clearedAt = Math.max(clearedAt, parsed.clearedAt || 0);
-            lastGlobalClearedAt = clearedAt;
-            Object.entries(parsed.players).forEach(([k, v]) => mergePlayerRecord(mergedMap, v, k));
-            anySuccess = true;
-          } catch (_) {}
-        }
-      }
-
-      if (ntfyRes.status === 'fulfilled' && ntfyRes.value.ok) {
-        const ndText = await ntfyRes.value.text();
-        ndText.split('\n').forEach((line) => {
-          if (!line.trim()) return;
-          try {
-            const ev = JSON.parse(line);
-            if (ev.event !== 'message' || !ev.message) return;
-            const msg = JSON.parse(ev.message);
-            const msgTs = Number(msg.updatedAt) || (Number(ev.time) ? Number(ev.time) * 1000 : 0);
-            if (clearedAt && msgTs < clearedAt) return;
+      parsedEvents.forEach(({ msg, evMs }) => {
+        if (!msg || typeof msg !== 'object') return;
+        if (msg.t === 'snap' && msg.p && typeof msg.p === 'object') {
+          latestSnapTs = Math.max(latestSnapTs, Number(msg.ts) || evMs);
+          Object.entries(msg.p).forEach(([uname, arr]) => {
+            if (!Array.isArray(arr) || arr.length < 8) return;
+            const rec = {
+              username: uname,
+              name: arr[0],
+              avatar: arr[1],
+              xp: arr[2],
+              mastered: arr[3],
+              todayCount: arr[4],
+              streak: arr[5],
+              bestExam: arr[6],
+              updatedAt: Number(arr[7]) || 0,
+            };
+            if (!clearedAt || rec.updatedAt >= clearedAt) {
+              mergePlayerRecord(mergedMap, rec, uname);
+              const norm = sanitizeRemotePlayer(rec, uname);
+              if (norm) ntfyUsernames.add(norm.username);
+            }
+          });
+        } else if (msg.name) {
+          const msgTs = Number(msg.updatedAt) || evMs;
+          if (!clearedAt || msgTs >= clearedAt) {
             msg.updatedAt = msgTs;
             mergePlayerRecord(mergedMap, msg);
-          } catch (_) {}
-        });
-        anySuccess = true;
+            const norm = sanitizeRemotePlayer(msg);
+            if (norm) ntfyUsernames.add(norm.username);
+          }
+        }
+      });
+
+      let revivedFromCache = false;
+      (globalPlayers || []).forEach((gp) => {
+        if (!clearedAt || (gp.updatedAt || 0) >= clearedAt) {
+          const norm = sanitizeRemotePlayer(gp);
+          if (norm && !ntfyUsernames.has(norm.username)) {
+            revivedFromCache = true;
+          }
+          mergePlayerRecord(mergedMap, gp);
+        }
+      });
+
+      const allMerged = Object.values(mergedMap);
+      const oldestRecTs = allMerged.reduce((min, p) => Math.min(min, p.updatedAt || Date.now()), Date.now());
+      if (
+        allMerged.length >= 2 &&
+        (Date.now() - lastSnapPushMs > 60000) &&
+        (revivedFromCache || (Date.now() - latestSnapTs > 4 * 3600 * 1000 && Date.now() - oldestRecTs > 4 * 3600 * 1000))
+      ) {
+        postGossipSnapshot(allMerged);
       }
 
-      if (anySuccess) {
-        globalPlayers = Object.values(mergedMap);
-        saveGlobalCache(globalPlayers);
-        ui.leaderboard.lastSyncTime = nowClockStr();
-        ui.leaderboard.lastFetchMs = Date.now();
-        ui.leaderboard.lastSyncMsg = `BXH chung: ${globalPlayers.length} người học`;
-      } else if (!silent) {
-        showToast('Chưa tải được BXH trực tuyến, đang hiển thị bản lưu gần nhất.');
-      }
-
+      globalPlayers = allMerged;
+      saveGlobalCache(globalPlayers);
+      ui.leaderboard.lastSyncTime = nowClockStr();
+      ui.leaderboard.lastFetchMs = Date.now();
+      ui.leaderboard.lastSyncMsg = `BXH chung: ${globalPlayers.length} người học`;
       ui.leaderboard.syncing = false;
       updateRoadmapRankPill();
       if (currentView === 'leaderboard') {
@@ -3294,7 +3354,7 @@
           renderCurrentView();
         }
       }
-      if (!silent && anySuccess) showToast(`🔄 Đã cập nhật BXH (${globalPlayers.length} người học)!`);
+      if (!silent) showToast(`🔄 Đã cập nhật BXH (${globalPlayers.length} người học)!`);
       return globalPlayers;
     } catch (_) {
       ui.leaderboard.syncing = false;
@@ -3313,6 +3373,7 @@
 
     const me = getMyPlayerProfile();
     const compact = {
+      t: 'p',
       id: me.id,
       name: me.name,
       username: me.username,
@@ -3328,42 +3389,20 @@
 
     try {
       ui.leaderboard.syncing = true;
-      // 1) Broadcast immediately on append-only ntfy channel (zero write contention)
-      await fetch(GLOBAL_NTFY_URL, {
+      const res = await fetch(GLOBAL_NTFY_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain' },
         body: JSON.stringify(compact),
-      }).catch(() => {});
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
-      // 2) Read-Merge-Write persistent JSON snapshot on textdb.dev
       const mergedMap = {};
-      let clearedAt = lastGlobalClearedAt;
-      try {
-        const gRes = await fetch(GLOBAL_TEXTDB_URL, { cache: 'no-store' });
-        if (gRes.ok) {
-          const rawText = await gRes.text();
-          if (rawText && rawText.trim()) {
-            const parsed = parseTextdbPayload(rawText);
-            clearedAt = Math.max(clearedAt, parsed.clearedAt || 0);
-            Object.entries(parsed.players).forEach(([k, v]) => mergePlayerRecord(mergedMap, v, k));
-          }
-        }
-      } catch (_) {}
-
-      // Also keep any newer cached ntfy/global players above clearedAt
       (globalPlayers || []).forEach((gp) => {
-        if (!clearedAt || (gp.updatedAt || 0) >= clearedAt) {
+        if (!lastGlobalClearedAt || (gp.updatedAt || 0) >= lastGlobalClearedAt) {
           mergePlayerRecord(mergedMap, gp);
         }
       });
       mergePlayerRecord(mergedMap, compact);
-
-      const snapshot = { v: 1, app: 'neurotoon-3d', clearedAt: clearedAt || Date.now(), players: mergedMap };
-      await fetch(GLOBAL_TEXTDB_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify(snapshot),
-      });
 
       globalPlayers = Object.values(mergedMap);
       saveGlobalCache(globalPlayers);
@@ -3653,12 +3692,13 @@
     const p2 = entries[1];
     const p3 = entries[2];
     const renderPod = (entry, cls, medal) => {
-      if (!entry) return `<div class="podium-card ${cls}" style="opacity:0.45;"><div class="podium-medal">${medal}</div><div class="podium-name">Chờ người chơi</div></div>`;
+      if (!entry) return `<div class="podium-card ${cls}" style="opacity:0.45;"><div class="podium-medal">${medal}</div><div class="podium-name">Chờ bạn</div></div>`;
       return `
-        <div class="podium-card ${cls}">
+        <div class="podium-card ${cls} ${entry.isMe ? 'podium-me' : ''}">
           <div class="podium-medal">${medal}</div>
           <div>${avatarSvg(entry.avatar, cls === 'podium-1' ? 52 : 42)}</div>
-          <div class="podium-name">${escHtml(entry.name)}${entry.isMe ? ' (Bạn)' : ''}</div>
+          <div class="podium-name">${escHtml(entry.name)}</div>
+          ${entry.isMe ? '<span class="podium-me-tag">★ Bạn</span>' : ''}
           <div class="podium-score">${formatLbMetric(entry, sortBy)}</div>
           <span class="pill-tag" style="font-size:0.68rem;">${Math.round((entry.mastered / DATA.total) * 100)}% thuộc</span>
         </div>`;
@@ -3718,7 +3758,7 @@
 
       <div class="lb-search-row">
         <input id="lb-search-input" class="search-input" style="flex:1;min-width:200px;" type="search"
-               placeholder="🔍 Tìm tên bạn bè để xem họ đang ở hạng mấy..." value="${escHtml(ui.leaderboard.query)}" />
+               placeholder="🔍 Tìm tên bạn bè xem hạng..." value="${escHtml(ui.leaderboard.query)}" />
       </div>
 
       <div id="lb-list-wrap" class="lb-list">${renderLeaderboardRowsHtml(entries)}</div>
@@ -4180,7 +4220,14 @@
     });
 
     renderCurrentView();
-    fetchGlobalLeaderboard(true);
+    fetchGlobalLeaderboard(true).then((list) => {
+      const u = getActiveUserObj();
+      if (!u) return;
+      const remote = (list || []).find((p) => p.username === u.username);
+      if (!remote || (state.xp || 0) > (remote.xp || 0)) {
+        pushMyScoreToGlobal(true);
+      }
+    });
 
     // Auto-show welcoming Login modal on very first visit if not signed in
     if (!auth.currentUser && !auth.guestDismissed) {
