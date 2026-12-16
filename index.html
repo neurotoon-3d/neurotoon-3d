@@ -2217,6 +2217,143 @@ body.exam-locked {
   -webkit-user-select: none;
 }
 
+/* ====== v1.0.1.1 PHONE AUTH, FORGOT PASSWORD & LEGACY PROMPT ====== */
+.auth-success {
+  background: var(--mint-soft);
+  border: 2px solid var(--mint);
+  border-radius: 12px;
+  padding: 8px 11px;
+  font-size: 0.83rem;
+  font-weight: 800;
+  margin-bottom: 10px;
+}
+.auth-link-btn {
+  border: none;
+  background: transparent;
+  padding: 2px 0;
+  color: var(--coral);
+  font-family: inherit;
+  font-size: 0.81rem;
+  font-weight: 900;
+  cursor: pointer;
+}
+.auth-link-btn:hover {
+  text-decoration: underline;
+}
+.field-hint {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--muted);
+  line-height: 1.35;
+}
+.forgot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.forgot-steps {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.forgot-step {
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper-alt);
+  padding: 7px 9px;
+  font-size: 0.78rem;
+  font-weight: 900;
+  text-align: center;
+  color: var(--muted);
+}
+.forgot-step.active {
+  border-color: var(--ink);
+  background: var(--sun);
+  color: #1E1B2E;
+  box-shadow: 0 2px 0 var(--ink-shadow);
+}
+.forgot-step.done {
+  border-color: var(--mint);
+  background: var(--mint-soft);
+  color: var(--ink);
+}
+.phone-update-banner {
+  border: var(--border);
+  border-color: var(--coral);
+  border-radius: 20px;
+  background: var(--sun-soft);
+  box-shadow: var(--shadow-sm);
+  padding: 13px 16px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.phone-banner-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.phone-banner-form {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.phone-banner-form .field-input {
+  flex: 1 1 210px;
+  min-width: 0;
+  color: var(--ink);
+}
+.prof-phone-card {
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  padding: 11px 12px;
+  margin-bottom: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.prof-phone-card.warn {
+  border-color: var(--coral);
+  background: var(--sun-soft);
+}
+.prof-phone-card.ok {
+  background: var(--mint-soft);
+}
+.btn-auth-pill.needs-phone {
+  position: relative;
+  border-color: var(--coral);
+  background: var(--sun-soft);
+  color: var(--ink);
+}
+.btn-auth-pill.needs-phone::after {
+  content: '!';
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  border: 1.5px solid var(--ink);
+  background: var(--coral);
+  color: #FFF;
+  font-size: 0.66rem;
+  font-weight: 900;
+  line-height: 12px;
+  text-align: center;
+}
+@media (max-width: 480px) {
+  .phone-update-banner { padding: 12px; }
+  .phone-banner-form .btn { width: 100%; }
+}
+
 .hidden { display: none !important; }
 
   </style>
@@ -2230,7 +2367,7 @@ body.exam-locked {
           <div class="brand-badge" id="brand-sparky-slot" aria-hidden="true"></div>
           <div>
             <div class="brand-title">NeuroToon 3D</div>
-            <div class="brand-sub">v1.0.1 • 489 câu • 3 ngày</div>
+            <div class="brand-sub">v1.0.1.1 • 489 câu • 3 ngày</div>
           </div>
         </button>
 
@@ -2343,13 +2480,13 @@ body.exam-locked {
   const Q_BY_ID = new Map(DATA.questions.map((q) => [q.id, q]));
   const SEC_BY_ID = new Map(DATA.sections.map((s) => [s.id, s]));
 
-  const APP_VERSION = '1.0.1';
+  const APP_VERSION = '1.0.1.1';
   const STORAGE_BASE = 'neurotoon_3d_state_v1';
   const AUTH_KEY = 'neurotoon_auth_v1';
-  const RELEASE_DISMISS_KEY = 'neurotoon_rel_dismiss_v101';
+  const RELEASE_DISMISS_KEY = 'neurotoon_rel_dismiss_v1011';
   const STARTER_DISMISS_KEY = 'neurotoon_starter_dismiss_v101';
   const DOC_SHARE_URL = 'https://docs.google.com/document/d/1MSAZvyD7OTt1TfBflcGl0dBXeciBslT2BVNu2uvI7QQ/edit?tab=t.0';
-  const APP_DEFAULT_URL = 'https://thepixelguys.github.io/neurotoon-3d/';
+  const APP_DEFAULT_URL = 'https://neurotoon-3d.github.io/neurotoon-3d/';
   const PUBLIC_URL_KEY = 'neurotoon_public_url_v1';
   const DAILY_GOAL = 50;
 
@@ -2388,6 +2525,48 @@ body.exam-locked {
       h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b) >>> 0;
     }
     return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
+  }
+
+  function normalizePhone(raw) {
+    let s = String(raw || '').trim().replace(/[\s.\-()]/g, '');
+    if (s.startsWith('+840')) s = '0' + s.slice(4);
+    else if (s.startsWith('+84')) s = '0' + s.slice(3);
+    else if (s.startsWith('84') && s.length === 11) s = '0' + s.slice(2);
+    return s.replace(/\D/g, '');
+  }
+
+  function isValidVnPhone(raw) {
+    return /^0(3|5|7|8|9)\d{8}$/.test(normalizePhone(raw));
+  }
+
+  function maskPhone(raw) {
+    const p = normalizePhone(raw);
+    if (p.length < 7) return '';
+    return `${p.slice(0, 3)}****${p.slice(-3)}`;
+  }
+
+  function hashPhone(user, rawPhone) {
+    return hashPass(`PHONE:${String(user).trim().toLowerCase()}`, normalizePhone(rawPhone));
+  }
+
+  function needsPhoneUpdate() {
+    const u = getActiveUserObj();
+    return Boolean(u && !u.phoneHash);
+  }
+
+  function saveAccountPhone(userObj, rawPhone) {
+    if (!userObj || !userObj.username) return { ok: false, err: 'Chưa đăng nhập tài khoản.' };
+    if (!isValidVnPhone(rawPhone)) {
+      return { ok: false, err: 'Vui lòng nhập số điện thoại di động Việt Nam hợp lệ (10 số, bắt đầu bằng 03/05/07/08/09 hoặc +84).' };
+    }
+    const norm = normalizePhone(rawPhone);
+    const mask = maskPhone(norm);
+    userObj.phoneHash = hashPhone(userObj.username, norm);
+    userObj.phoneMask = mask;
+    saveAuth();
+    updateAuthHud();
+    const syncPromise = pushUserVault(userObj, state);
+    return { ok: true, mask, syncPromise };
   }
 
   function loadAuth() {
@@ -3242,15 +3421,15 @@ body.exam-locked {
           <div class="release-head">
             <div style="min-width:0;">
               <div class="pill-tag" style="background:var(--coral);color:#FFF;margin-bottom:5px;">✨ MỚI NHẤT • PHIÊN BẢN v${APP_VERSION}</div>
-              <div style="font-size:0.98rem;font-weight:900;">Cập nhật lớn NeuroToon 3D v${APP_VERSION} — Dễ dùng hơn, Chống gian lận &amp; Săn Huy Chương!</div>
+              <div style="font-size:0.98rem;font-weight:900;">Cập nhật NeuroToon 3D v${APP_VERSION} — Bảo mật SĐT &amp; Khôi phục Mật khẩu!</div>
             </div>
             <button id="rel-close-btn" class="release-close-btn" type="button" aria-label="Ẩn thông báo cập nhật">✕</button>
           </div>
           <div class="release-pills">
-            <span class="pill-tag" style="background:var(--mint-soft);">🛡️ Thi thử Chống Gian Lận</span>
-            <span class="pill-tag" style="background:var(--sun-soft);">🏅 12 Huy Chương Thành Tựu</span>
-            <span class="pill-tag" style="background:var(--violet-soft);">🎓 Chỉ dẫn cho người mới</span>
-            <span class="pill-tag" style="background:var(--paper-alt);">✨ Bố cục gọn &amp; ☁️ Đồng bộ 489 câu</span>
+            <span class="pill-tag" style="background:var(--coral-soft);">📱 Đăng ký bắt buộc SĐT</span>
+            <span class="pill-tag" style="background:var(--mint-soft);">🔐 Quên mật khẩu (Xác minh SĐT)</span>
+            <span class="pill-tag" style="background:var(--sun-soft);">🛡️ Thi thử Chống Gian Lận</span>
+            <span class="pill-tag" style="background:var(--violet-soft);">🏅 12 Huy Chương &amp; 🔗 neurotoon-3d.github.io</span>
           </div>
           <div class="release-actions">
             <button id="rel-guide-btn" class="btn btn-sm btn-sun" type="button">🎓 Xem hướng dẫn nhanh</button>
@@ -5229,7 +5408,22 @@ body.exam-locked {
   }
 
   // ====== AUTH HUD & CARTOON AUTH MODAL ======
-  const authUi = { tab: 'login', regAvatar: 'sparky', regGoal: 'Thủ khoa ≥ 9.5', showPass: false, err: '' };
+  const authUi = {
+    tab: 'login',
+    regAvatar: 'sparky',
+    regGoal: 'Thủ khoa ≥ 9.5',
+    regName: '',
+    regUser: '',
+    regPhone: '',
+    showPass: false,
+    err: '',
+    info: '',
+    forgotStep: 1,
+    forgotUser: '',
+    forgotPhoneMask: '',
+    forgotPhoneHash: '',
+    forgotVault: null,
+  };
 
   function getRankTitle(xp) {
     if (xp >= 800) return '🏆 Giáo sư Luria';
@@ -5245,20 +5439,87 @@ body.exam-locked {
     const user = getActiveUserObj();
     if (!btn || !avaEl || !nameEl) return;
     if (user) {
+      const missingPhone = !user.phoneHash;
       btn.classList.add('logged-in');
+      btn.classList.toggle('needs-phone', missingPhone);
+      btn.title = missingPhone ? 'Cập nhật số điện thoại để bảo vệ tài khoản' : `Hồ sơ: ${user.name}`;
       avaEl.innerHTML = avatarSvg(user.avatar, 20);
       nameEl.textContent = user.name;
     } else {
-      btn.classList.remove('logged-in');
+      btn.classList.remove('logged-in', 'needs-phone');
+      btn.title = 'Đăng nhập hoặc Hồ sơ';
       avaEl.textContent = '👤';
       nameEl.textContent = 'Đăng nhập';
     }
   }
 
+  function renderPhoneUpdateBannerHtml() {
+    const u = getActiveUserObj();
+    if (!u || u.phoneHash || isAntiCheatExamActive()) return '';
+    return `
+      <section id="phone-update-banner" class="phone-update-banner pop-in">
+        <div class="phone-banner-head">
+          <div style="min-width:0;">
+            <div class="pill-tag" style="background:var(--coral);color:#FFF;margin-bottom:5px;">🔔 CẬP NHẬT TÀI KHOẢN • v${APP_VERSION}</div>
+            <div style="font-size:0.98rem;font-weight:900;">Thêm số điện thoại để bảo vệ tài khoản &amp; khôi phục mật khẩu!</div>
+          </div>
+        </div>
+        <div style="font-size:0.84rem;font-weight:700;line-height:1.42;">
+          Tài khoản <strong>@${escHtml(u.username)}</strong> được tạo trước phiên bản mới và chưa liên kết số điện thoại. Hãy cập nhật số điện thoại ngay để mở khóa tính năng <strong>Quên mật khẩu</strong> khi chuyển máy hoặc quên pass!
+        </div>
+        <form id="banner-phone-form" class="phone-banner-form">
+          <input id="banner-phone-input" class="field-input" type="tel" inputmode="tel" autocomplete="tel" placeholder="Nhập SĐT di động VN (VD: 0912 345 678)" required />
+          <button class="btn btn-primary btn-sm" type="submit">📱 Cập nhật SĐT ngay</button>
+        </form>
+        <div id="banner-phone-err" class="auth-error hidden" style="margin-bottom:0;"></div>
+        <div class="field-hint">🔒 SĐT được mã hóa 1 chiều &amp; che ẩn (VD: 091****678), chỉ dùng để xác minh chính chủ khi bạn cần đặt lại mật khẩu.</div>
+      </section>
+    `;
+  }
+
+  function bindPhoneUpdateBannerEvents() {
+    const form = document.getElementById('banner-phone-form');
+    if (!form) return;
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const u = getActiveUserObj();
+      if (!u) return;
+      const inp = document.getElementById('banner-phone-input');
+      const errEl = document.getElementById('banner-phone-err');
+      const btn = form.querySelector('button[type="submit"]');
+      const res = saveAccountPhone(u, inp?.value || '');
+      if (!res.ok) {
+        if (errEl) {
+          errEl.textContent = `⚠️ ${res.err}`;
+          errEl.classList.remove('hidden');
+        }
+        playSfx('wrong');
+        inp?.focus();
+        return;
+      }
+      if (errEl) errEl.classList.add('hidden');
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang lưu lên đám mây...'; }
+      await res.syncPromise;
+      pushMyScoreToGlobal(true);
+      playSfx('victory');
+      launchConfetti();
+      showToast(`✅ Đã cập nhật SĐT ${res.mask} cho tài khoản @${u.username}!`);
+      renderCurrentView();
+    });
+  }
+
   function openAuthModal(tab = 'login') {
     authUi.tab = tab;
     authUi.err = '';
+    authUi.info = '';
     authUi.showPass = false;
+    authUi.forgotStep = 1;
+    authUi.forgotVault = null;
+    if (tab !== 'register') {
+      authUi.regName = '';
+      authUi.regUser = '';
+      authUi.regPhone = '';
+    }
     renderAuthModal();
     document.getElementById('auth-modal')?.classList.remove('hidden');
     playSfx('pop');
@@ -5306,6 +5567,33 @@ body.exam-locked {
             ? unlockedMedals.slice(0, 6).map((md) => `<span title="${escHtml(md.title)}">${medalSvg(md, true, 26)}</span>`).join('') + (unlockedMedals.length > 6 ? `<span style="font-size:0.76rem;font-weight:900;">+${unlockedMedals.length - 6}</span>` : '')
             : '<span style="font-size:0.76rem;color:var(--muted);font-weight:700;">Chưa có — học câu đầu tiên để mở khóa!</span>'}
         </div>
+        ${!user.phoneHash ? `
+          <div id="prof-phone-card" class="prof-phone-card warn">
+            <div style="font-size:0.86rem;font-weight:900;">🔔 Cập nhật tài khoản: Thêm số điện thoại</div>
+            <div class="field-hint" style="color:var(--ink);">Tài khoản cũ chưa có SĐT. Thêm ngay để mở khóa khôi phục mật khẩu &amp; bảo vệ tiến trình!</div>
+            <form id="prof-phone-form" class="phone-banner-form">
+              <input id="prof-phone-input" class="field-input" type="tel" inputmode="tel" autocomplete="tel" placeholder="VD: 0912 345 678" required />
+              <button class="btn btn-primary btn-sm" type="submit">📱 Lưu SĐT bảo mật</button>
+            </form>
+            <div id="prof-phone-err" class="auth-error hidden" style="margin-bottom:0;"></div>
+          </div>
+        ` : `
+          <div id="prof-phone-card" class="prof-phone-card ok">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <div style="font-size:0.84rem;font-weight:900;">✅ SĐT bảo mật: <strong>${escHtml(user.phoneMask || 'Đã liên kết')}</strong></div>
+              <span class="pill-tag" style="background:var(--card);">🔒 Đã mã hóa</span>
+            </div>
+            <details>
+              <summary style="cursor:pointer;font-size:0.78rem;font-weight:900;color:var(--muted);">Đổi số điện thoại ▾</summary>
+              <form id="prof-change-phone-form" style="display:grid;gap:7px;margin-top:8px;">
+                <input id="prof-cur-pass" class="field-input" type="password" placeholder="Mật khẩu hiện tại..." autocomplete="current-password" required />
+                <input id="prof-new-phone" class="field-input" type="tel" inputmode="tel" placeholder="SĐT mới (VD: 0912 345 678)" required />
+                <div id="prof-phone-err" class="auth-error hidden" style="margin-bottom:0;"></div>
+                <button class="btn btn-mint btn-sm" type="submit">🔄 Cập nhật SĐT mới</button>
+              </form>
+            </details>
+          </div>
+        `}
         <div style="display:grid;gap:9px;">
           <button id="prof-cloud-sync-btn" class="btn btn-mint" type="button">☁️ Đồng bộ tài khoản &amp; tiến trình ngay</button>
           <button id="prof-copy-backup-btn" class="btn btn-sky" type="button">💾 Sao chép mã khôi phục toàn bộ tiến trình</button>
@@ -5315,6 +5603,53 @@ body.exam-locked {
         </div>`;
 
       document.getElementById('auth-close-btn')?.addEventListener('click', () => closeAuthModal(false));
+      document.getElementById('prof-phone-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const inp = document.getElementById('prof-phone-input');
+        const errEl = document.getElementById('prof-phone-err');
+        const btn = e.target.querySelector('button[type="submit"]');
+        const res = saveAccountPhone(user, inp?.value || '');
+        if (!res.ok) {
+          if (errEl) { errEl.textContent = `⚠️ ${res.err}`; errEl.classList.remove('hidden'); }
+          playSfx('wrong');
+          return;
+        }
+        if (errEl) errEl.classList.add('hidden');
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang lưu...'; }
+        await res.syncPromise;
+        pushMyScoreToGlobal(true);
+        playSfx('victory');
+        launchConfetti();
+        showToast(`✅ Đã liên kết SĐT ${res.mask} cho @${user.username}!`);
+        renderAuthModal();
+        renderCurrentView();
+      });
+      document.getElementById('prof-change-phone-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const curPass = document.getElementById('prof-cur-pass')?.value || '';
+        const newPhone = document.getElementById('prof-new-phone')?.value || '';
+        const errEl = document.getElementById('prof-phone-err');
+        const btn = e.target.querySelector('button[type="submit"]');
+        if (hashPass(user.username, curPass) !== user.passHash) {
+          if (errEl) { errEl.textContent = '⚠️ Mật khẩu hiện tại chưa đúng!'; errEl.classList.remove('hidden'); }
+          playSfx('wrong');
+          return;
+        }
+        const res = saveAccountPhone(user, newPhone);
+        if (!res.ok) {
+          if (errEl) { errEl.textContent = `⚠️ ${res.err}`; errEl.classList.remove('hidden'); }
+          playSfx('wrong');
+          return;
+        }
+        if (errEl) errEl.classList.add('hidden');
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang cập nhật...'; }
+        await res.syncPromise;
+        pushMyScoreToGlobal(true);
+        playSfx('victory');
+        showToast(`✅ Đã đổi SĐT bảo mật sang ${res.mask}!`);
+        renderAuthModal();
+        renderCurrentView();
+      });
       document.getElementById('prof-cloud-sync-btn')?.addEventListener('click', async (e) => {
         const btn = e.currentTarget;
         if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang đồng bộ lên đám mây...'; }
@@ -5352,7 +5687,9 @@ body.exam-locked {
 
     const savedList = Object.values(auth.users || {});
     const cloudPickList = (globalPlayers || []).filter((rp) => rp && rp.username && !auth.users[rp.username]);
-    const isReg = authUi.tab === 'register';
+    const tab = authUi.tab;
+    const isReg = tab === 'register';
+    const isForgot = tab === 'forgot';
 
     body.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
@@ -5363,18 +5700,63 @@ body.exam-locked {
       <div class="auth-hero-strip">
         <div style="flex-shrink:0;">${sparkySvg('happy', 52)}</div>
         <div style="font-size:0.82rem;font-weight:800;line-height:1.38;">
-          Đăng nhập để đồng bộ tài khoản, <strong>XP &amp; toàn bộ tiến trình 489 câu</strong> trên mọi máy (điện thoại &amp; máy tính)!
+          ${isForgot
+            ? 'Xác minh <strong>số điện thoại đã đăng ký</strong> để đặt lại mật khẩu mới — giữ nguyên toàn bộ XP &amp; tiến trình!'
+            : 'Đăng nhập để đồng bộ tài khoản, <strong>XP &amp; toàn bộ tiến trình 489 câu</strong> trên mọi máy (điện thoại &amp; máy tính)!'}
         </div>
       </div>
 
-      <div class="auth-tabs">
-        <button class="auth-tab ${!isReg ? 'active' : ''}" data-auth-tab="login" type="button">🔑 Đăng nhập</button>
-        <button class="auth-tab ${isReg ? 'active' : ''}" data-auth-tab="register" type="button">✨ Tạo tài khoản</button>
-      </div>
+      ${!isForgot ? `
+        <div class="auth-tabs">
+          <button class="auth-tab ${!isReg ? 'active' : ''}" data-auth-tab="login" type="button">🔑 Đăng nhập</button>
+          <button class="auth-tab ${isReg ? 'active' : ''}" data-auth-tab="register" type="button">✨ Tạo tài khoản</button>
+        </div>
+      ` : `
+        <div class="forgot-head">
+          <button id="forgot-back-login" class="btn btn-soft btn-sm" type="button">← Quay lại Đăng nhập</button>
+          <span class="pill-tag" style="background:var(--sun-soft);">🔐 Quên mật khẩu</span>
+        </div>
+        <div class="forgot-steps">
+          <div class="forgot-step ${authUi.forgotStep === 1 ? 'active' : 'done'}">${authUi.forgotStep === 1 ? '1. Xác minh SĐT' : '✅ 1. Đã xác minh SĐT'}</div>
+          <div class="forgot-step ${authUi.forgotStep === 2 ? 'active' : ''}">2. Đặt mật khẩu mới</div>
+        </div>
+      `}
 
       ${authUi.err ? `<div class="auth-error">⚠️ ${escHtml(authUi.err)}</div>` : ''}
+      ${authUi.info ? `<div class="auth-success">${escHtml(authUi.info)}</div>` : ''}
 
-      ${!isReg ? `
+      ${isForgot ? (
+        authUi.forgotStep === 1 ? `
+          <form id="auth-forgot-verify-form">
+            <div class="field-group">
+              <label class="field-label" for="forgot-user">Tên đăng nhập cần khôi phục</label>
+              <input id="forgot-user" class="field-input" value="${escHtml(authUi.forgotUser || '')}" placeholder="VD: minhanh2026" autocomplete="username" required />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="forgot-phone">Số điện thoại (đã liên kết, hoặc SĐT mới nếu tài khoản cũ chưa có)</label>
+              <input id="forgot-phone" class="field-input" type="tel" inputmode="tel" autocomplete="tel" placeholder="VD: 0912 345 678 hoặc +84912345678" required />
+              <div class="field-hint">Tài khoản đã có SĐT sẽ được đối chiếu xác minh. Tài khoản cũ chưa từng thêm SĐT sẽ được phép liên kết SĐT này và đặt lại mật khẩu mới ngay!</div>
+            </div>
+            <button class="btn btn-primary" style="width:100%;" type="submit">📱 Xác minh &amp; Tiếp tục</button>
+          </form>
+        ` : `
+          <form id="auth-forgot-reset-form">
+            <div class="field-group">
+              <label class="field-label" for="reset-pass-1">Mật khẩu mới (≥4 ký tự)</label>
+              <div class="pass-wrap">
+                <input id="reset-pass-1" class="field-input" type="${authUi.showPass ? 'text' : 'password'}" placeholder="Nhập mật khẩu mới..." autocomplete="new-password" required />
+                <button id="toggle-pass-btn" class="pass-eye-btn" type="button" aria-label="Hiện/ẩn mật khẩu">${authUi.showPass ? '🙈' : '👁️'}</button>
+              </div>
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="reset-pass-2">Nhập lại mật khẩu mới</label>
+              <input id="reset-pass-2" class="field-input" type="${authUi.showPass ? 'text' : 'password'}" placeholder="Xác nhận mật khẩu mới..." autocomplete="new-password" required />
+            </div>
+            <button class="btn btn-mint" style="width:100%;" type="submit">🔐 Lưu mật khẩu mới &amp; Đăng nhập</button>
+            <button id="forgot-restart-btn" class="btn btn-soft btn-sm" style="width:100%;margin-top:8px;" type="button">← Xác minh tài khoản khác</button>
+          </form>
+        `
+      ) : !isReg ? `
         <form id="auth-login-form">
           <div class="field-group">
             <label class="field-label" for="login-user">Tên đăng nhập</label>
@@ -5387,7 +5769,10 @@ body.exam-locked {
               <button id="toggle-pass-btn" class="pass-eye-btn" type="button" aria-label="Hiện/ẩn mật khẩu">${authUi.showPass ? '🙈' : '👁️'}</button>
             </div>
           </div>
-          <button class="btn btn-primary" style="width:100%;margin-top:4px;" type="submit">🚀 Đăng nhập vào học ngay</button>
+          <div style="text-align:right;margin:-4px 0 8px;">
+            <button id="auth-forgot-link" class="auth-link-btn" type="button">❓ Quên mật khẩu? Khôi phục bằng SĐT</button>
+          </div>
+          <button class="btn btn-primary" style="width:100%;margin-top:2px;" type="submit">🚀 Đăng nhập vào học ngay</button>
         </form>
         ${savedList.length > 0 ? `
           <div style="margin-top:12px;">
@@ -5422,12 +5807,12 @@ body.exam-locked {
         <form id="auth-reg-form">
           <div class="field-group">
             <label class="field-label" for="reg-name">Tên hiển thị (Sparky sẽ gọi tên bạn!)</label>
-            <input id="reg-name" class="field-input" placeholder="VD: Minh Anh" required />
+            <input id="reg-name" class="field-input" value="${escHtml(authUi.regName || '')}" placeholder="VD: Minh Anh" required />
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
             <div class="field-group">
               <label class="field-label" for="reg-user">Tên đăng nhập</label>
-              <input id="reg-user" class="field-input" placeholder="khongdau" autocomplete="username" required />
+              <input id="reg-user" class="field-input" value="${escHtml(authUi.regUser || '')}" placeholder="khongdau" autocomplete="username" required />
             </div>
             <div class="field-group">
               <label class="field-label" for="reg-pass">Mật khẩu (≥4 ký tự)</label>
@@ -5436,6 +5821,11 @@ body.exam-locked {
                 <button id="toggle-pass-btn" class="pass-eye-btn" type="button" aria-label="Hiện/ẩn mật khẩu">${authUi.showPass ? '🙈' : '👁️'}</button>
               </div>
             </div>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="reg-phone">Số điện thoại (bắt buộc để khôi phục mật khẩu) *</label>
+            <input id="reg-phone" class="field-input" type="tel" inputmode="tel" autocomplete="tel" value="${escHtml(authUi.regPhone || '')}" placeholder="VD: 0912 345 678" required />
+            <div class="field-hint">🔒 SĐT được mã hóa 1 chiều &amp; che ẩn (091****678), chỉ dùng để xác minh khi bạn quên mật khẩu.</div>
           </div>
           <div class="field-group">
             <span class="field-label">Chọn linh vật đại diện:</span>
@@ -5475,13 +5865,41 @@ body.exam-locked {
       b.addEventListener('click', () => {
         authUi.tab = b.dataset.authTab;
         authUi.err = '';
+        authUi.info = '';
         renderAuthModal();
       });
     });
+    document.getElementById('auth-forgot-link')?.addEventListener('click', () => {
+      const typedU = (document.getElementById('login-user')?.value || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
+      authUi.tab = 'forgot';
+      authUi.forgotStep = 1;
+      authUi.forgotUser = typedU || authUi.forgotUser || '';
+      authUi.forgotVault = null;
+      authUi.err = '';
+      authUi.info = '';
+      renderAuthModal();
+    });
+    document.getElementById('forgot-back-login')?.addEventListener('click', () => {
+      authUi.tab = 'login';
+      authUi.forgotStep = 1;
+      authUi.forgotVault = null;
+      authUi.err = '';
+      authUi.info = '';
+      renderAuthModal();
+    });
+    document.getElementById('forgot-restart-btn')?.addEventListener('click', () => {
+      authUi.forgotStep = 1;
+      authUi.forgotVault = null;
+      authUi.err = '';
+      authUi.info = '';
+      renderAuthModal();
+    });
     document.getElementById('toggle-pass-btn')?.addEventListener('click', () => {
       authUi.showPass = !authUi.showPass;
-      const inp = document.getElementById('login-pass') || document.getElementById('reg-pass');
-      if (inp) inp.type = authUi.showPass ? 'text' : 'password';
+      ['login-pass', 'reg-pass', 'reset-pass-1', 'reset-pass-2'].forEach((id) => {
+        const inp = document.getElementById(id);
+        if (inp) inp.type = authUi.showPass ? 'text' : 'password';
+      });
       const btn = document.getElementById('toggle-pass-btn');
       if (btn) btn.textContent = authUi.showPass ? '🙈' : '👁️';
     });
@@ -5503,6 +5921,169 @@ body.exam-locked {
         authUi.regGoal = b.dataset.goal;
         document.querySelectorAll('[data-goal]').forEach((x) => x.classList.toggle('active', x === b));
       });
+    });
+
+    document.getElementById('auth-forgot-verify-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const uRaw = (document.getElementById('forgot-user')?.value || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
+      const phoneRaw = (document.getElementById('forgot-phone')?.value || '').trim();
+      authUi.forgotUser = uRaw;
+      authUi.err = '';
+      authUi.info = '';
+      if (uRaw.length < 3) {
+        authUi.err = 'Vui lòng nhập tên đăng nhập hợp lệ (tối thiểu 3 ký tự).';
+        playSfx('wrong');
+        renderAuthModal();
+        return;
+      }
+      if (!isValidVnPhone(phoneRaw)) {
+        authUi.err = 'Vui lòng nhập số điện thoại di động Việt Nam hợp lệ (10 số, bắt đầu bằng 03/05/07/08/09 hoặc +84).';
+        playSfx('wrong');
+        renderAuthModal();
+        return;
+      }
+      const btn = e.target.querySelector('button[type="submit"]');
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang xác minh trên đám mây...'; }
+
+      const localUser = auth.users[uRaw] || null;
+      const cloudVault = await fetchUserVault(uRaw);
+      if (!localUser && !cloudVault) {
+        if (!globalPlayers || !globalPlayers.length) {
+          await fetchGlobalLeaderboard(true);
+        }
+        const lbRp = (globalPlayers || []).find((p) => p.username === uRaw);
+        if (!lbRp) {
+          authUi.err = `Không tìm thấy tài khoản "@${uRaw}" trên máy hay đám mây.`;
+          playSfx('wrong');
+          renderAuthModal();
+          return;
+        }
+        const newPnh = hashPhone(uRaw, phoneRaw);
+        const newMask = maskPhone(phoneRaw);
+        const legacyVault = {
+          v: 1,
+          t: 'vault',
+          u: uRaw,
+          n: lbRp.name,
+          a: lbRp.avatar,
+          g: 'Thủ khoa ≥ 9.5',
+          ph: '',
+          pnh: newPnh,
+          pm: newMask,
+          xp: lbRp.xp || 0,
+          st: lbRp.streak || 1,
+          ld: todayKey(),
+          td: todayKey(),
+          tc: lbRp.todayCount || 0,
+          be: lbRp.bestExam || null,
+          th: 0,
+          sd: 1,
+          ts: Date.now(),
+          q: '',
+        };
+        authUi.forgotStep = 2;
+        authUi.forgotUser = uRaw;
+        authUi.forgotPhoneHash = newPnh;
+        authUi.forgotPhoneMask = newMask;
+        authUi.forgotVault = legacyVault;
+        authUi.err = '';
+        authUi.info = `✨ Tài khoản cũ @${uRaw} (${lbRp.xp || 0} XP) chưa có SĐT — cho phép liên kết SĐT ${newMask} & đặt mật khẩu mới bên dưới!`;
+        playSfx('correct');
+        renderAuthModal();
+        return;
+      }
+      const storedPnh = cloudVault?.pnh || localUser?.phoneHash || '';
+      const storedMask = cloudVault?.pm || localUser?.phoneMask || maskPhone(phoneRaw);
+      if (!storedPnh) {
+        const newPnh = hashPhone(uRaw, phoneRaw);
+        const newMask = maskPhone(phoneRaw);
+        authUi.forgotStep = 2;
+        authUi.forgotUser = uRaw;
+        authUi.forgotPhoneHash = newPnh;
+        authUi.forgotPhoneMask = newMask;
+        authUi.forgotVault = cloudVault || null;
+        authUi.err = '';
+        authUi.info = `✨ Tài khoản cũ @${uRaw} chưa liên kết SĐT trước đó — cho phép gắn SĐT ${newMask} & đặt lại mật khẩu mới bên dưới!`;
+        playSfx('correct');
+        renderAuthModal();
+        return;
+      }
+      if (hashPhone(uRaw, phoneRaw) !== storedPnh) {
+        authUi.err = `Số điện thoại không khớp với tài khoản "@${uRaw}"! Vui lòng kiểm tra lại.`;
+        playSfx('wrong');
+        renderAuthModal();
+        return;
+      }
+
+      authUi.forgotStep = 2;
+      authUi.forgotUser = uRaw;
+      authUi.forgotPhoneHash = storedPnh;
+      authUi.forgotPhoneMask = storedMask;
+      authUi.forgotVault = cloudVault || null;
+      authUi.err = '';
+      authUi.info = `✅ Đã xác minh SĐT ${storedMask} khớp với tài khoản @${uRaw}! Hãy đặt mật khẩu mới bên dưới.`;
+      playSfx('correct');
+      renderAuthModal();
+    });
+
+    document.getElementById('auth-forgot-reset-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const uRaw = authUi.forgotUser;
+      const p1 = document.getElementById('reset-pass-1')?.value || '';
+      const p2 = document.getElementById('reset-pass-2')?.value || '';
+      if (!uRaw) {
+        authUi.forgotStep = 1;
+        authUi.err = 'Phiên xác minh hết hạn, vui lòng thử lại.';
+        renderAuthModal();
+        return;
+      }
+      if (p1.length < 4) {
+        authUi.err = 'Mật khẩu mới cần tối thiểu 4 ký tự.';
+        playSfx('wrong');
+        renderAuthModal();
+        return;
+      }
+      if (p1 !== p2) {
+        authUi.err = 'Mật khẩu xác nhận chưa trùng khớp!';
+        playSfx('wrong');
+        renderAuthModal();
+        return;
+      }
+
+      const btn = e.target.querySelector('button[type="submit"]');
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang lưu mật khẩu mới...'; }
+      const newPassHash = hashPass(uRaw, p1);
+      if (authUi.forgotVault) {
+        const updatedVault = Object.assign({}, authUi.forgotVault, {
+          ph: newPassHash,
+          pnh: authUi.forgotPhoneHash,
+          pm: authUi.forgotPhoneMask,
+          ts: Date.now(),
+        });
+        applyRestoredAccount(updatedVault, newPassHash);
+      } else if (auth.users[uRaw]) {
+        auth.users[uRaw].passHash = newPassHash;
+        auth.users[uRaw].phoneHash = authUi.forgotPhoneHash || auth.users[uRaw].phoneHash || '';
+        auth.users[uRaw].phoneMask = authUi.forgotPhoneMask || auth.users[uRaw].phoneMask || '';
+        auth.guestDismissed = true;
+        switchAccountProgress(uRaw);
+        saveAuth();
+        saveState();
+      }
+      const activeUser = auth.users[uRaw];
+      if (activeUser) {
+        await pushUserVault(activeUser, state);
+        pushMyScoreToGlobal(true);
+      }
+      authUi.tab = 'login';
+      authUi.forgotStep = 1;
+      authUi.forgotVault = null;
+      authUi.err = '';
+      authUi.info = '';
+      closeAuthModal(false);
+      playSfx('victory');
+      launchConfetti();
+      showToast(`🔐 Đã đặt lại mật khẩu mới & đăng nhập vào @${uRaw} (${state.xp} XP)!`);
     });
 
     document.getElementById('auth-restore-code-form')?.addEventListener('submit', (e) => {
@@ -5534,7 +6115,16 @@ body.exam-locked {
       const found = auth.users[uRaw];
       if (found) {
         if (found.passHash !== pHash) {
-          authUi.err = `Sai mật khẩu cho tài khoản "@${uRaw}"! Hãy kiểm tra lại mật khẩu.`;
+          const cloudVault = await fetchUserVault(uRaw);
+          if (cloudVault && cloudVault.ph === pHash) {
+            applyRestoredAccount(cloudVault, pHash);
+            closeAuthModal(false);
+            playSfx('victory');
+            launchConfetti();
+            showToast(`☁️ Đã đăng nhập với mật khẩu mới & đồng bộ tiến trình của ${cloudVault.n}!`);
+            return;
+          }
+          authUi.err = `Sai mật khẩu cho tài khoản "@${uRaw}"! Hãy kiểm tra lại hoặc bấm "Quên mật khẩu? Khôi phục bằng SĐT".`;
           playSfx('wrong');
           renderAuthModal();
           return;
@@ -5543,8 +6133,18 @@ body.exam-locked {
         switchAccountProgress(uRaw);
         closeAuthModal(false);
         playSfx('correct');
-        showToast(`Chào mừng ${found.name} quay trở lại! ⚡`);
+        showToast(found.phoneHash
+          ? `Chào mừng ${found.name} quay trở lại! ⚡`
+          : `Chào mừng ${found.name}! 📱 Hãy cập nhật thêm SĐT ở đầu trang!`);
         fetchUserVault(uRaw).then((vault) => {
+          let updatedPhone = false;
+          if (vault && vault.pnh && !found.phoneHash) {
+            found.phoneHash = vault.pnh;
+            found.phoneMask = vault.pm || '';
+            saveAuth();
+            updatedPhone = true;
+            updateAuthHud();
+          }
           if (vault && vault.ph === found.passHash) {
             const merged = mergeProgressState(state, vault);
             if ((merged.xp || 0) > (state.xp || 0) || countSeenInQMap(merged.qMap) > countSeenInQMap(state.qMap)) {
@@ -5553,7 +6153,11 @@ body.exam-locked {
               applyTheme();
               updateTopHud();
               renderCurrentView();
+            } else if (updatedPhone) {
+              renderCurrentView();
             }
+          } else if (updatedPhone) {
+            renderCurrentView();
           }
           pushMyScoreToGlobal(true);
         });
@@ -5572,7 +6176,9 @@ body.exam-locked {
         closeAuthModal(false);
         playSfx('victory');
         launchConfetti();
-        showToast(`☁️ Đã đăng nhập & khôi phục tiến trình của ${vault.n} (${state.xp} XP) từ đám mây!`);
+        showToast(getActiveUserObj()?.phoneHash
+          ? `☁️ Đã đăng nhập & khôi phục tiến trình của ${vault.n} (${state.xp} XP) từ đám mây!`
+          : `☁️ Đã khôi phục ${vault.n} (${state.xp} XP)! 📱 Hãy cập nhật thêm SĐT ở đầu trang!`);
         return;
       }
 
@@ -5610,7 +6216,7 @@ body.exam-locked {
         closeAuthModal(false);
         playSfx('victory');
         launchConfetti();
-        showToast(`✨ Đã khôi phục tài khoản ${rp.name} (@${uRaw}) với ${state.xp} XP từ BXH chung!`);
+        showToast(`✨ Đã khôi phục ${rp.name} (@${uRaw}) với ${state.xp} XP! 📱 Hãy cập nhật thêm SĐT ở đầu trang!`);
         return;
       }
 
@@ -5624,6 +6230,12 @@ body.exam-locked {
       const name = (document.getElementById('reg-name')?.value || '').trim();
       const uRaw = (document.getElementById('reg-user')?.value || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
       const pRaw = document.getElementById('reg-pass')?.value || '';
+      const phoneRaw = (document.getElementById('reg-phone')?.value || '').trim();
+      authUi.regName = name;
+      authUi.regUser = uRaw;
+      authUi.regPhone = phoneRaw;
+      authUi.info = '';
+
       if (!name || uRaw.length < 3) {
         authUi.err = 'Tên đăng nhập cần tối thiểu 3 ký tự (chữ/số không dấu).';
         playSfx('wrong');
@@ -5632,6 +6244,12 @@ body.exam-locked {
       }
       if (pRaw.length < 4) {
         authUi.err = 'Mật khẩu cần tối thiểu 4 ký tự.';
+        playSfx('wrong');
+        renderAuthModal();
+        return;
+      }
+      if (!isValidVnPhone(phoneRaw)) {
+        authUi.err = 'Vui lòng nhập số điện thoại di động Việt Nam hợp lệ (10 số, bắt đầu bằng 03/05/07/08/09 hoặc +84).';
         playSfx('wrong');
         renderAuthModal();
         return;
@@ -5666,6 +6284,8 @@ body.exam-locked {
         username: uRaw,
         name,
         passHash: hashPass(uRaw, pRaw),
+        phoneHash: hashPhone(uRaw, phoneRaw),
+        phoneMask: maskPhone(phoneRaw),
         avatar: authUi.regAvatar,
         goal: authUi.regGoal,
         createdAt: Date.now(),
@@ -5696,10 +6316,15 @@ body.exam-locked {
         renderCurrentView();
       }
 
+      authUi.regName = '';
+      authUi.regUser = '';
+      authUi.regPhone = '';
+      authUi.err = '';
+      authUi.info = '';
       closeAuthModal(false);
       playSfx('victory');
       launchConfetti();
-      showToast(`Tạo tài khoản ${name} thành công! 🎉`);
+      showToast(`Tạo tài khoản ${name} (${maskPhone(phoneRaw)}) thành công! 🎉`);
       pushMyScoreToGlobal(true);
     });
   }
@@ -6243,6 +6868,8 @@ body.exam-locked {
       a: AVATARS.some((av) => av.id === userObj.avatar) ? userObj.avatar : 'sparky',
       g: String(userObj.goal || 'Thủ khoa ≥ 9.5').slice(0, 32),
       ph: userObj.passHash,
+      pnh: userObj.phoneHash || '',
+      pm: userObj.phoneMask || '',
       xp: Math.max(0, Number(stObj.xp) || 0),
       st: Math.max(1, Number(stObj.streak) || 1),
       ld: stObj.lastDate || todayKey(),
@@ -6345,6 +6972,11 @@ body.exam-locked {
       if (!res.ok) return null;
       const ndText = await res.text();
       let best = null;
+      let latestPh = '';
+      let latestPhTs = -1;
+      let latestPnh = '';
+      let latestPm = '';
+      let latestPnhTs = -1;
       ndText.split('\n').forEach((line) => {
         if (!line.trim()) return;
         try {
@@ -6352,14 +6984,31 @@ body.exam-locked {
           if (ev.event !== 'message' || !ev.message) return;
           const msg = JSON.parse(ev.message);
           if (!msg || msg.t !== 'vault' || String(msg.u || '').toLowerCase() !== u) return;
-          const msgTs = Number(msg.ts) || (Number(ev.time) ? Number(ev.time) * 1000 : 0);
+          const evTs = Number(ev.time) ? Number(ev.time) * 1000 : 0;
+          const msgTs = Number(msg.ts) || evTs;
           msg.ts = msgTs;
+          if (msg.ph && msgTs >= latestPhTs) {
+            latestPhTs = msgTs;
+            latestPh = msg.ph;
+          }
+          if (msg.pnh && msgTs >= latestPnhTs) {
+            latestPnhTs = msgTs;
+            latestPnh = msg.pnh;
+            latestPm = msg.pm || '';
+          }
           if (!best) { best = msg; return; }
           if (msgTs > (best.ts || 0) || (Math.abs(msgTs - (best.ts || 0)) < 60000 && (Number(msg.xp) || 0) > (Number(best.xp) || 0))) {
             best = msg;
           }
         } catch (_) {}
       });
+      if (best) {
+        if (latestPh) best.ph = latestPh;
+        if (latestPnh) {
+          best.pnh = latestPnh;
+          best.pm = latestPm;
+        }
+      }
       return best;
     } catch (_) {
       return null;
@@ -6389,6 +7038,8 @@ body.exam-locked {
       username: u,
       name: String(vaultObj.n || existing?.name || u).slice(0, 32),
       passHash: customPassHash || vaultObj.ph || existing?.passHash || hashPass(u, 'neuro123'),
+      phoneHash: vaultObj.pnh || existing?.phoneHash || '',
+      phoneMask: vaultObj.pm || existing?.phoneMask || '',
       avatar: AVATARS.some((av) => av.id === vaultObj.a) ? vaultObj.a : (existing?.avatar || 'sparky'),
       goal: String(vaultObj.g || existing?.goal || 'Thủ khoa ≥ 9.5').slice(0, 32),
       createdAt: existing?.createdAt || Number(vaultObj.ts) || Date.now(),
@@ -7069,10 +7720,10 @@ body.exam-locked {
 
       ${!hasAccount ? `
         <div class="lb-quick-join">
-          <div style="font-size:0.9rem;font-weight:900;">✨ Đặt tên hiển thị để ghi danh lên Bảng Xếp Hạng chung cùng mọi người!</div>
+          <div style="font-size:0.9rem;font-weight:900;">✨ Tạo tài khoản có liên kết SĐT để ghi danh lên Bảng Xếp Hạng chung cùng mọi người!</div>
           <form id="lb-quick-form" class="lb-quick-form">
             <input id="lb-quick-name" class="field-input" style="flex:1;min-width:170px;" placeholder="Nhập tên hoặc biệt danh của bạn..." required />
-            <button class="btn btn-primary btn-sm" type="submit">🚀 Lên BXH ngay</button>
+            <button class="btn btn-primary btn-sm" type="submit">🚀 Tiếp tục đăng ký</button>
             <button id="lb-quick-login-btn" class="btn btn-soft btn-sm" type="button">🔑 Đăng nhập</button>
           </form>
         </div>` : ''}
@@ -7158,29 +7809,13 @@ body.exam-locked {
       e.preventDefault();
       const name = (document.getElementById('lb-quick-name')?.value || '').trim();
       if (!name) return;
-      const slug = stripVi(name).replace(/[^a-z0-9]/g, '').slice(0, 12) || 'user';
-      let uname = `${slug}${Math.floor(10 + Math.random() * 89)}`;
-      while (auth.users[uname]) uname = `${slug}${Math.floor(100 + Math.random() * 899)}`;
-      const cloned = JSON.parse(JSON.stringify(state));
-      auth.users[uname] = {
-        username: uname,
-        name,
-        passHash: hashPass(uname, 'neuro123'),
-        avatar: AVATARS[Math.floor(Math.random() * AVATARS.length)].id,
-        goal: 'Thủ khoa ≥ 9.5',
-        createdAt: Date.now(),
-      };
-      auth.currentUser = uname;
-      auth.guestDismissed = true;
-      saveAuth();
-      state = cloned;
-      saveState();
-      updateTopHud();
-      updateAuthHud();
-      playSfx('victory');
-      launchConfetti();
-      pushMyScoreToGlobal(false);
-      renderCurrentView();
+      authUi.regName = name;
+      authUi.regUser = '';
+      authUi.regPhone = '';
+      openAuthModal('register');
+      authUi.info = 'Nhập tên đăng nhập, mật khẩu và số điện thoại bắt buộc để lên BXH chung!';
+      renderAuthModal();
+      document.getElementById('reg-user')?.focus();
     });
 
     document.getElementById('lb-search-input')?.addEventListener('input', (e) => {
@@ -7259,7 +7894,7 @@ body.exam-locked {
     if (isPublicHttp) return href;
     try {
       const saved = (localStorage.getItem(PUBLIC_URL_KEY) || '').trim();
-      if (/^https?:\/\/[^/]+/i.test(saved)) return saved.split('#')[0];
+      if (/^https?:\/\/[^/]+/i.test(saved) && !/thepixelguys\.github\.io/i.test(saved)) return saved.split('#')[0];
     } catch (_) {}
     return APP_DEFAULT_URL;
   }
@@ -7420,25 +8055,27 @@ body.exam-locked {
     cleanupActiveTimers();
     const main = document.getElementById('app-main');
     if (!main) return;
+    const phoneBanner = renderPhoneUpdateBannerHtml();
     if (currentView === 'roadmap') {
-      main.innerHTML = renderRoadmap();
+      main.innerHTML = phoneBanner + renderRoadmap();
       bindRoadmapEvents();
     } else if (currentView === 'practice') {
-      main.innerHTML = renderPractice();
+      main.innerHTML = phoneBanner + renderPractice();
       bindPracticeEvents();
     } else if (currentView === 'labs') {
-      main.innerHTML = renderLabs();
+      main.innerHTML = phoneBanner + renderLabs();
       bindLabsEvents();
     } else if (currentView === 'exam') {
-      main.innerHTML = renderExam();
+      main.innerHTML = phoneBanner + renderExam();
       bindExamEvents();
     } else if (currentView === 'leaderboard') {
-      main.innerHTML = renderLeaderboard();
+      main.innerHTML = phoneBanner + renderLeaderboard();
       bindLeaderboardEvents();
     } else if (currentView === 'bank') {
-      main.innerHTML = renderBank();
+      main.innerHTML = phoneBanner + renderBank();
       bindBankEvents();
     }
+    bindPhoneUpdateBannerEvents();
   }
 
   function handleIncomingUrlParams() {
@@ -7584,6 +8221,14 @@ body.exam-locked {
       const beforeSeen = countSeenInQMap(state.qMap);
       const vault = await fetchUserVault(u.username);
       if (vault && vault.ph === u.passHash) {
+        let authChanged = false;
+        if (vault.pnh && !u.phoneHash) {
+          u.phoneHash = vault.pnh;
+          u.phoneMask = vault.pm || '';
+          saveAuth();
+          authChanged = true;
+          updateAuthHud();
+        }
         const merged = mergeProgressState(state, vault);
         const afterXp = merged.xp || 0;
         const afterSeen = countSeenInQMap(merged.qMap);
@@ -7594,8 +8239,10 @@ body.exam-locked {
           applyTheme();
           updateTopHud();
           renderCurrentView();
+        } else if (authChanged) {
+          renderCurrentView();
         }
-        if (beforeXp > (Number(vault.xp) || 0) || beforeSeen > countSeenInQMap(unpackQMap(vault.q || '', vault.ts))) {
+        if (beforeXp > (Number(vault.xp) || 0) || beforeSeen > countSeenInQMap(unpackQMap(vault.q || '', vault.ts)) || (u.phoneHash && !vault.pnh)) {
           pushUserVault(u, state).catch(() => {});
         }
       } else if (!vault) {
